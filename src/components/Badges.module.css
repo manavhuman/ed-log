@@ -1,0 +1,76 @@
+.dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+.red {
+  background: var(--red);
+}
+
+.amber {
+  background: var(--amber);
+}
+
+.green {
+  background: var(--green);
+}
+
+.none {
+  background: transparent;
+  border: 1px dashed var(--border);
+}
+
+/* Dark theme: light triage colours need dark text (WCAG AA). */
+:global(:root[data-theme='dark']) .dot {
+  color: #111418;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme='light'])) .dot {
+    color: #111418;
+  }
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 1px var(--space-2);
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.b_neutral {
+  color: var(--muted);
+}
+
+.b_red {
+  color: var(--red);
+  border-color: var(--red);
+}
+
+.b_amber {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+
+.b_green {
+  color: var(--green);
+  border-color: var(--green);
+}
+
+.b_accent {
+  color: var(--accent);
+  border-color: var(--accent);
+}

@@ -41,7 +41,15 @@ export default tseslint.config(
       ],
       'no-restricted-imports': [
         'error',
-        { patterns: ['react', 'react-*', 'dexie', 'dexie-*', '**/db/**', '**/features/**'] },
+        {
+          patterns: [
+            {
+              group: ['react', 'react-*', 'dexie', 'dexie-*', '**/db/**', '**/features/**'],
+              allowTypeImports: true,
+              message: 'src/lib is pure: type imports only from db; no React or Dexie.',
+            },
+          ],
+        },
       ],
     },
   },

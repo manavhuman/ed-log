@@ -1,10 +1,14 @@
-import { Link, Outlet } from 'react-router';
+import { Link, Outlet, useMatch } from 'react-router';
 import { UpdateToast } from '../components/UpdateToast';
+import { Toaster } from '../components/Toaster';
+import { BoardPanel } from '../features/board/BoardPanel';
 import styles from './Layout.module.css';
 
 export function Layout() {
+  const atHome = useMatch('/') !== null;
+  const inPatient = useMatch('/v/*') !== null;
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell} data-home={atHome} data-patient={inPatient}>
       <header className={styles.header}>
         <Link to="/" className={styles.title}>
           ED Log
@@ -18,9 +22,15 @@ export function Layout() {
           </svg>
         </Link>
       </header>
-      <main className={styles.main}>
-        <Outlet />
-      </main>
+      <div className={styles.panes}>
+        <aside className={styles.board} aria-label="Board">
+          <BoardPanel />
+        </aside>
+        <main className={styles.detail}>
+          <Outlet />
+        </main>
+      </div>
+      <Toaster />
       <UpdateToast />
     </div>
   );

@@ -38,36 +38,34 @@ Every function takes `now: Ms` last, runs in one Dexie `rw` transaction, sets `c
 
 ```ts
 // Patients
-createPatient(input: NewPatientInput, now): Promise<Patient>        // normalises MR No.
+createPatient(input: NewPatientInput, now): Promise<Patient>   // no MR No. → TMP-YYMMDD-NN
 updatePatient(id, patch: PatientPatch, now): Promise<Patient>
-changeMrNo(patientId, newMrNo, now): Promise<Patient>                 // only patients.mrNo changes
-nextTempMrNo(now): Promise<string>                                     // TMP-YYMMDD-NN
-//   throws MrNoTakenError { existingPatientId, isDeleted } → UI offers Open / Restore
+changeMrNo(patientId, newMrNo, now): Promise<Patient>            // only patients.mrNo changes
+restorePatient(patientId, now)                                    // + visits trashed with it
+//   throws MrNoTakenError { mrNo, patientId, isDeleted } · InvalidMrNoError
 
 // Visits
-startVisit(patientId, input: NewVisitInput, now): Promise<Visit>      // pre-fill done by caller
-updateVisit(id, patch: VisitPatch, now): Promise<Visit>
-closeVisit(id, disposition, now) · reopenVisit(id, now)
+startVisit(patientId, input: NewVisitInput, now, { monitorEveryMin }): Promise<Visit>
+//   throws ActiveVisitExistsError { visitId }
+updateVisit(id, patch: VisitPatch, now)
+deleteVisit(visitId, now)    // to Trash; also trashes the patient if it was their last live visit
+restoreVisit(visitId, now)   // Undo of deleteVisit
+// (Phase 3) closeVisit(id, disposition, now) · reopenVisit(id, now)
 
-// Child records: anthro, vitals, fluids, infusions, treatments, diagnoses, planItems,
-// investigations, notes
-add(table, input, now): Promise<Row>
-update(table, id, patch, now): Promise<Row>
-softDelete(table, id, now): Promise<void>        // sets deletedAt; Undo = restore
-restore(table, id, now): Promise<void>
-softDeleteVisit(visitId, now) / restoreVisit(visitId, now)   // cascades to the visit's records
+// Any record table (generic, with audit)
+updateRecord(table, id, patch, now)      // a key set to undefined removes the field
+softDeleteRecord(table, id, now) · restoreRecord(table, id, now)
 
-// Infusions
-startInfusion(input, now) · changeRate(id, rateMlH, at, now) · stopInfusion(id, at, now)
+// Weight and height
+addAnthro(input, now)
 
-// Quick picks and settings
-recordQuickPickUse(kind, text, payload, now) · setPinned(id, pinned, now) · removeQuickPick(id, now)
-setSetting(key, value, now)
+// (Phase 2) startInfusion · changeRate · stopInfusion · addVitals · addFluid
+// (Phase 3) addTreatment · quick-pick use counts · diagnoses · plan · investigations · notes
 
-// Maintenance
-purgeTrash(now)            // hard-delete rows soft-deleted > 30 days ago (and their audit rows)
-applyRetention(now)        // when enabled in settings
-deleteAllData()            // after typing DELETE
+// Settings and maintenance
+setSetting(key, value)
+purgeTrash(now)            // hard-delete rows soft-deleted ≥ 30 days ago, their rows and audit
+// (Phase 5) applyRetention(now) · deleteAllData() · merge import (merge.ts)
 ```
 
 Reads live in `src/db/hooks.ts` (`useLiveQuery`) and filter out `deletedAt` rows by default.

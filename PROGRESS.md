@@ -43,7 +43,57 @@ Notes
 
 ## Phase 1 — Patients and visits
 
-⏳ not started
+- ✅ SPEC §0.3 changes accepted and written into SPEC.md (dose units, NEWS2 display, fluid-day
+  boundary, double-count warning, "(from GCS)", 6-digit MR No. rule)
+- ✅ Data model types for every table (`src/db/types.ts`), Dexie schema v1 exactly as SPEC §4
+- ✅ `src/db/repo.ts` is the only writer: timestamps, audit row with full previous version on every
+  update/delete, `updatedAt` always moves forward, soft delete + restore
+- ✅ MR No.: trimmed, uppercase, spaces removed; letters/digits/`/`/`-` only; unique ignoring case
+  and spaces; soft-deleted patient keeps its MR No. ("Restore patient" offered)
+- ✅ Temp IDs `TMP-YYMMDD-NN`, numbered per local day; banner until the real MR No. is set
+- ✅ Change MR No. (changes `patients.mrNo` only; blocks numbers owned by another patient)
+- ✅ One active visit per patient; "Open current visit" / "Start new visit" for known MR Nos.
+- ✅ New visit pre-fills name, sex, allergies, K/C/O and age; shows last weight/height with times
+- ✅ Arrival form, all optional: name, age y/m/d, sex, pregnant (F), bed, arrival time, mode,
+  referred from, triage (AIIMS or ESI per setting), MLC + No., C/O chips with duration, K/C/O
+  chips, allergies Unknown/NKDA/known, weight/height with method
+- ✅ MR No. field: numeric keypad with "ABC" toggle, live matches as you type, warning if not 6 digits
+- ✅ Board: rows (triage dot with letter, bed, MR No., age/sex, name, time in ED; first complaint),
+  search (MR No. ignoring spaces, name, bed, complaint), Active/Today/Closed/All, sort by triage then
+  longest in ED or by bed (natural order), empty state, + button (phone) / New patient (laptop)
+- ✅ Laptop ≥ 1024 px: board left (360 px), patient right; phones show one pane at a time
+- ✅ Patient header: MR No. (tap to copy), name, triage, age/sex, pregnant, bed, time in ED, MLC,
+  allergy badge (red when known), DEMO badge; menu: Edit details, Change MR No., Previous visits,
+  Delete visit (to Trash, Undo toast)
+- ✅ Tabs Summary · Monitor · Rx · Notes · Sheet (later tabs say which phase they arrive in)
+- ✅ Weight/height card: latest of each with method and time; BMI, PBW, Vt 6–8 mL/kg, BSA when
+  computable; + Log (time editable, limits, >10% weight-change warning); history with delete + Undo
+- ✅ Edit details (patient + visit), Previous visits list
+- ✅ Trash purge on app start (> 30 days, with child rows and audit history)
+- ✅ `navigator.storage.persist()` requested after the first patient is saved
+- ✅ Tests: repo (15: create, MR change re-keys nothing, uniqueness, soft delete/restore, audit,
+  purge), anthropometry §7.4 vectors, rounding, MR No., board sort/search, form mapping, screen flows
+  (new patient, existing MR No., temp ID, board order), E2E patient survives offline reload
+- ⏳ "Save & add arrival vitals" button — Phase 2 (needs the hourly entry sheet)
+- ⏳ Board badges (vitals due, NEWS2, pending, infusions) — Phases 2–3
+- ⏳ Close visit / disposition / Reopen — Phase 3
+
+Notes
+
+- MR Nos. are stored with all spaces removed (SPEC §4 says "collapse", but §10 doesn't allow
+  spaces; removing them also makes "uniqueness ignores spaces" hold).
+- Temp IDs are never reused: the last one issued is remembered, so a `TMP-…-01` that became a real
+  MR No. is not handed out again that day.
+- A save that changes nothing writes no history row (so Phase 5 won't mark it "edited").
+- New patient + visit + weight/height save in one transaction (all or nothing).
+- PBW is hidden when the formula gives ≤ 0 (adults under ~1 m).
+- Weight/height for a returning patient is shown, not pre-filled into the new visit, so old
+  values aren't saved again under a new time (SPEC §5.2 says "pre-fills"; flagged to Manav).
+- Spec review (subagent) findings fixed: sheet focus jumping to ✕, touch targets < 44 px,
+  "Start new visit" flashing while loading, unhandled error in Change MR No., triage dot label,
+  24 h-before-arrival warning on weight/height time.
+- Deleting a patient's only visit also moves the patient to Trash (same timestamp), so Undo and
+  "Restore patient" bring both back.
 
 ## Phase 2 — Hourly monitoring
 

@@ -33,12 +33,13 @@
 5. GitHub account `manavhuman`, repo `ed-log` → https://manavhuman.github.io/ed-log/
 6. Project folder: `~/Developer/ed-log`.
 
-### 0.3 Proposed spec changes — awaiting Manav's confirmation (NOT yet applied)
-1. Fluid days: an output entry stamped exactly at the fluid-day boundary (08:00) counts in the day that is ending; per-row Net in the grid labelled approximate.
-2. Board / brief / handover show the last complete NEWS2 with its time (e.g. `NEWS2 6 @12:00`) when the latest set is incomplete. No data copied forward.
-3. Add infusion dose units: units/min, mcg/kg/h, mcg/h, mg/min; allow mcg → mg conversion.
-4. Warn on double-counting when a manual IV intake matches an Rx fluid that already counts as intake.
-5. When consciousness comes from GCS (ACVPU blank), show "(from GCS)".
+### 0.3 Spec changes accepted by Manav (19 Dec 2026) — applied in the sections noted
+1. Fluid days: an output entry stamped exactly at the fluid-day boundary (08:00) counts in the day that is ending; per-row Net in the grid labelled approximate. (§6.3, §7.2)
+2. Board / brief / handover show the last complete NEWS2 with its time (e.g. `NEWS2 6 @12:00`) when the latest set is incomplete. No data copied forward. (§5.1, §8.3)
+3. Add infusion dose units: units/min, mcg/kg/h, mcg/h, mg/min; allow mcg → mg conversion. (§4, §7.3)
+4. Warn on double-counting when a manual IV intake matches an Rx fluid that already counts as intake. (§6.1)
+5. When consciousness comes from GCS (ACVPU blank), show "(from GCS)". (§7.1)
+6. MR No.: six digits at Manav's hospital. Numeric keypad by default with an "ABC" toggle; soft warning (saving allowed) when it isn't six digits, except `TMP-` and `DEMO-` IDs. (§10)
 
 ---
 
@@ -156,7 +157,8 @@ interface Fluid { visitId: string; at: Ms; dir: 'in' | 'out'; kind: string; labe
 interface Infusion {
   visitId: string; label: string;                          // 'Noradrenaline', 'RL'
   drug?: { amount: number; unit: 'mg' | 'mcg' | 'g' | 'units' | 'mEq'; inVolumeMl: number };
-  doseUnit?: 'mcg/kg/min' | 'mcg/min' | 'mg/h' | 'mg/kg/h' | 'units/h' | 'units/kg/h' | 'mEq/h';
+  doseUnit?: 'mcg/kg/min' | 'mcg/min' | 'mcg/kg/h' | 'mcg/h' | 'mg/min' | 'mg/h' | 'mg/kg/h'
+    | 'units/min' | 'units/h' | 'units/kg/h' | 'mEq/h';   // §0.3 #3
   rateLog: { at: Ms; rateMlH: number }[];  // first entry = start; rate > 0 (stopping uses stoppedAt)
   stoppedAt?: Ms;
 }
@@ -218,7 +220,7 @@ Rules:
 - Top: "ED Log", a search box (MR No., name, bed, diagnosis; `/` focuses it on laptop), filter chips **Active** (default) · Today · Closed · All, and a **Handover** button.
 - One row per visit, two lines:
   - Line 1: triage dot · Bed · MR No. · age/sex · name · time in ED (`3h 20m`).
-  - Line 2: top diagnosis (or first complaint if none) · badges: vitals due (§6.2) · NEWS2 (coloured by band) · `⏳ n` (pending plan items + ordered/awaiting investigations) · a chip for each running infusion that has a drug and dose (short label + dose, e.g. `Norad 0.22`).
+  - Line 2: top diagnosis (or first complaint if none) · badges: vitals due (§6.2) · NEWS2 (coloured by band; if the latest set is incomplete, the last complete score with its time, e.g. `NEWS2 6 @12:00`) · `⏳ n` (pending plan items + ordered/awaiting investigations) · a chip for each running infusion that has a drug and dose (short label + dose, e.g. `Norad 0.22`).
 - Sort active visits by triage (RED → GREEN, or ESI 1 → 5), then longest in ED first. Option: sort by bed.
 - **+** button (mobile, bottom right) / "New patient" button (laptop) / `n` key.
 - Empty state: "No patients in ED. Tap + to add one."
@@ -274,6 +276,7 @@ Disclaimer text: "Personal working log. Not the hospital's official medical reco
 - **Vitals** in a two-column grid that fits one phone screen: HR · BP as two adjacent numeric inputs (SBP / DBP) · RR · SpO2 with O2 device chips (RA, NP, FM, VM, NRBM, HFNC, NIV, IMV) plus flow L/min (NP, FM, VM, NRBM, HFNC) and/or FiO2 (VM, HFNC, NIV, IMV) · Temp (unit per settings) · ACVPU chips · GCS E/V/M steppers (V allows "T") · CBG (number, or HI / LO chips) · Pain 0–10.
 - **Intake** rows: kind (default IV) · label with autocomplete (RL, NS, DNS, D5, D10, Plasma-Lyte, PRBC, FFP, Platelets, RT feed, Oral fluids) · mL. Running infusions appear here read-only with the volume they contributed to this hour (computed, §7).
   - If I add a manual IV intake whose label matches a running infusion, warn: "This infusion is already counted automatically."
+  - If it matches an Rx fluid in the same hour that already counts as intake, warn: "Already counted from Rx." (§0.3 #4)
 - **Output**: a prominent Urine (mL) field plus "Other output" rows. `0` means measured and none passed; blank means not measured.
 - Grey placeholders show the previous values; nothing is copied forward.
 - At least one value is needed to save. Save → toast "Saved 12:00 · NEWS2 6 · Undo".
@@ -291,7 +294,7 @@ Disclaimer text: "Personal working log. Not the hospital's official medical reco
 - **Sparklines** (inline SVG, last 12 h): HR, MAP, SpO2, RR, Temp, UO.
 - **Grid**, newest first, one row per clock-hour bucket `[HH:00, HH+1:00)` that has any entry; a vitals set at 12:40 sits in the 12:00 row and shows its exact time.
   - Mobile: compact text rows, e.g. `12:00 · HR 104 · BP 102/62 (75) · RR 24 · SpO2 96 HFNC · T 100.2 · CBG 224 · In 175 · Out 45 · NEWS2 6`.
-  - Laptop: a table with sticky header — Time | HR | BP (MAP) | RR | SpO2 / O2 | T | ACVPU/GCS | CBG | In | Out | Net | UO mL/kg/h | NEWS2. Numbers use `font-variant-numeric: tabular-nums`.
+  - Laptop: a table with sticky header — Time | HR | BP (MAP) | RR | SpO2 / O2 | T | ACVPU/GCS | CBG | In | Out | Net | UO mL/kg/h | NEWS2. The per-row Net is labelled approximate (infusion intake is integrated forward over the hour, urine is logged at the end of the hour it covers). Numbers use `font-variant-numeric: tabular-nums`.
   - Tint cells by their NEWS2 parameter score: 1 = faint tint, 2 = amber text, 3 = red text. CBG < 70 or > 250 → amber. UO < 0.5 mL/kg/h → amber. Colour is never the only signal (bold or an icon as well).
 
 ## 7. Clinical calculations
@@ -316,7 +319,7 @@ Weight used by mL/kg/h and dose calculations = the most recent weight logged for
 ### 7.1 NEWS2 (RCP 2017)
 - Inputs: RR, SpO2, air or oxygen, SBP, HR, consciousness, temperature. Show a score **only when all are present**; otherwise show `NEWS2 –` with the missing items listed on tap.
 - Air or oxygen: `o2.device === 'RA'` → air (0 points); any other device → oxygen (2 points).
-- Consciousness: ACVPU `A` → 0; `C`, `V`, `P` or `U` → 3. If ACVPU is blank, use GCS: 15 → 0, ≤ 14 → 3.
+- Consciousness: ACVPU `A` → 0; `C`, `V`, `P` or `U` → 3. If ACVPU is blank, use GCS: 15 → 0, ≤ 14 → 3, and show "(from GCS)" next to the score.
 - Temperature: round to 1 decimal °C first, then apply the bands.
 
 | Parameter | 3 | 2 | 1 | 0 | 1 | 2 | 3 |
@@ -340,15 +343,15 @@ Weight used by mL/kg/h and dose calculations = the most recent weight logged for
 - Windows:
   - hour buckets and fluid days: half-open `[start, end)`;
   - rolling windows ("last 1 h", "last 6 h"): `(now − N h, now]`, never starting before arrival.
-- **Fluid day** = `[D at fluidDayStart, D+1 at fluidDayStart)` in local time; default start 08:00.
+- **Fluid day** = `[D at fluidDayStart, D+1 at fluidDayStart)` in local time; default start 08:00. Exception: an **output** entry stamped exactly at the boundary belongs to the day that is ending (it is the last hour's measurement).
 - **UO mL/kg/h** over a window = urine in the window ÷ weight ÷ window hours. Needs a weight ("add weight to see mL/kg/h"). If there is no urine entry in the window, show "no UO logged" — never 0.
 - **6-hour urine flag** (only when the patient has been in ED ≥ 6 h): urine over `(now − 6 h, now]` ÷ weight ÷ 6 < 0.5 → amber `UO < 0.5 mL/kg/h over last 6 h`.
 - For closed visits, every calculation stops at the disposition time.
 
 ### 7.3 Infusion dose
-- Concentration = drug amount ÷ `inVolumeMl`, after converting the amount into the unit the dose needs (g → mg × 1000; mg → mcg × 1000).
-- mcg/kg/min = rate × conc (mcg/mL) ÷ weight ÷ 60 · mcg/min = rate × conc (mcg/mL) ÷ 60 · mg/h = rate × conc (mg/mL) · mg/kg/h = rate × conc (mg/mL) ÷ weight · units/h = rate × conc (units/mL) · units/kg/h = units/h ÷ weight · mEq/h = rate × conc (mEq/mL).
-- Display: mcg/kg/min, mg/kg/h and units/kg/h at 2 dp; others at 1 dp. Weight-based units without a weight show "needs weight". A unit that doesn't fit the drug's unit (e.g. units → mcg/kg/min) is rejected at entry.
+- Concentration = drug amount ÷ `inVolumeMl`, after converting the amount into the unit the dose needs (g → mg × 1000; mg → mcg × 1000; mcg → mg ÷ 1000; g → mcg × 1,000,000).
+- mcg/kg/min = rate × conc (mcg/mL) ÷ weight ÷ 60 · mcg/min = rate × conc (mcg/mL) ÷ 60 · mcg/kg/h = rate × conc (mcg/mL) ÷ weight · mcg/h = rate × conc (mcg/mL) · mg/min = rate × conc (mg/mL) ÷ 60 · units/min = rate × conc (units/mL) ÷ 60 · mg/h = rate × conc (mg/mL) · mg/kg/h = rate × conc (mg/mL) ÷ weight · units/h = rate × conc (units/mL) · units/kg/h = units/h ÷ weight · mEq/h = rate × conc (mEq/mL).
+- Display: mcg/kg/min, mcg/kg/h, mg/kg/h, units/kg/h and units/min at 2 dp; others at 1 dp. Weight-based units without a weight show "needs weight". A unit that doesn't fit the drug's unit (e.g. units → mcg/kg/min) is rejected at entry.
 
 ### 7.4 Test vectors (must pass exactly)
 | Test | Expected |
@@ -410,7 +413,7 @@ Also test every NEWS2 band boundary (e.g. HR 40/41/50/51/90/91/110/111/130/131; 
 - Escape WhatsApp formatting in anything I typed: replace `*` `_` `~` and backticks with look-alike characters, so my text never turns bold or italic by accident.
 
 ### 8.3 Brief format and shift handover
-- **Brief** (one patient): header `*ED BRIEF* · {date} · {HH:MM}`, then patient line with triage and time in ED; `*Dx:*` (diagnoses joined with ` · `); `*Now {HH:MM}:*` latest HR · BP (MAP) · RR · SpO2% (device) · NEWS2; `*Running:*` infusions with doses; `*I/O:*` net since arrival and UO last 1 h; `*Awaiting:*` pending investigations; `*Plan:*` pending plan items joined with ` · `; signature.
+- **Brief** (one patient): header `*ED BRIEF* · {date} · {HH:MM}`, then patient line with triage and time in ED; `*Dx:*` (diagnoses joined with ` · `); `*Now {HH:MM}:*` latest HR · BP (MAP) · RR · SpO2% (device) · NEWS2 (if the latest set is incomplete: the last complete score with its time, `NEWS2 6 @12:00`); `*Running:*` infusions with doses; `*I/O:*` net since arrival and UO last 1 h; `*Awaiting:*` pending investigations; `*Plan:*` pending plan items joined with ` · `; signature.
 - **Handover** (Board → Handover): `*ED HANDOVER* · {date} · {HH:MM}`, `Active: n (Red x · Yellow y · Green z)` (zero counts left out), then each active patient as a numbered block with the brief's lines — bed in bold, other labels plain — in board order, then the signature (Appendix B).
 
 ### 8.4 Sharing
@@ -443,7 +446,7 @@ Also test every NEWS2 band boundary (e.g. HR 40/41/50/51/90/91/110/111/130/131; 
 - Hard limits (block saving, say why): HR 0–300 · SBP 0–300 · DBP 0–200 and DBP < SBP · RR 0–80 · SpO2 0–100 · Temp 25–45 °C (77–113 °F) · GCS components in range · CBG 10–2000 or HI/LO · pain 0–10 · weight 0.3–300 kg · height 30–250 cm · volumes 0–10,000 mL · infusion rate 0.1–2,000 mL/h · FiO2 0.21–1.0 · flow 0–80 L/min.
 - Soft warnings (amber text, saving allowed): HR > 180 · SBP > 250 · temp < 32 or > 42 °C · a single intake > 3,000 mL or output > 2,000 mL · weight differs from the last weight by more than 10% · an entry time more than 24 h before arrival.
 - Integers only for HR, BP, RR, SpO2. Accept `.` or `,` as the decimal separator.
-- MR No.: trim, uppercase, collapse spaces; letters, digits, `/` and `-` only; warn when shorter than 3 characters (final rule depends on my answer in §0.1).
+- MR No.: trim, uppercase, collapse spaces; letters, digits, `/` and `-` only; warn when shorter than 3 characters. At Manav's hospital MR Nos. are six digits (`123456`): the field opens with a numeric keypad (with an "ABC" toggle), and a soft warning shows when the MR No. isn't six digits — except `TMP-` and `DEMO-` IDs.
 
 ## 11. Design
 

@@ -51,3 +51,14 @@ describe('window helpers', () => {
     expect(formatDateTime(atLocalTime(T1400, 8, 0))).toBe('19 Dec 2026, 08:00');
   });
 });
+
+describe('datetime-local helpers', () => {
+  it('round-trips local time', async () => {
+    const { toDateTimeLocalValue, fromDateTimeLocalValue, isSameLocalDay } = await import('./time');
+    expect(toDateTimeLocalValue(T1400)).toBe('2026-12-19T14:00');
+    expect(fromDateTimeLocalValue('2026-12-19T14:00')).toBe(T1400);
+    expect(fromDateTimeLocalValue('nonsense')).toBeNull();
+    expect(isSameLocalDay(T1400, T1400 + 9 * HOUR + 59 * MINUTE)).toBe(true);
+    expect(isSameLocalDay(T1400, T1400 + 10 * HOUR)).toBe(false); // past midnight IST
+  });
+});

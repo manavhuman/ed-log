@@ -56,3 +56,29 @@ export function atLocalTime(at: Ms, hh: number, mm: number): Ms {
   d.setHours(hh, mm, 0, 0);
   return d.getTime();
 }
+
+/** Same local calendar day? */
+export function isSameLocalDay(a: Ms, b: Ms): boolean {
+  const x = new Date(a);
+  const y = new Date(b);
+  return (
+    x.getFullYear() === y.getFullYear() &&
+    x.getMonth() === y.getMonth() &&
+    x.getDate() === y.getDate()
+  );
+}
+
+/** Value for <input type="datetime-local">: `2026-12-19T14:05` (local). */
+export function toDateTimeLocalValue(at: Ms): string {
+  const d = new Date(at);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${formatHHMM(at)}`;
+}
+
+/** Parses `YYYY-MM-DDTHH:MM` as local time; null if malformed. */
+export function fromDateTimeLocalValue(value: string): Ms | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+  if (!m) return null;
+  const [, y, mo, d, h, mi] = m.map(Number) as [number, number, number, number, number, number];
+  const at = new Date(y, mo - 1, d, h, mi, 0, 0);
+  return Number.isNaN(at.getTime()) ? null : at.getTime();
+}

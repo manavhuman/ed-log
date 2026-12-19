@@ -1,22 +1,20 @@
+import { useEffect } from 'react';
 import { createHashRouter, RouterProvider } from 'react-router';
-import { Layout } from './Layout';
-import { BoardPage } from '../features/board/BoardPage';
-import { NewVisitPage } from '../features/newVisit/NewVisitPage';
-import { SettingsPage } from '../features/settings/SettingsPage';
+import { routes } from './routes';
+import { SettingsProvider } from './settings';
+import { purgeTrash } from '../db/repo';
 
-const router = createHashRouter([
-  {
-    path: '/',
-    element: <Layout />,
-    children: [
-      { index: true, element: <BoardPage /> },
-      { path: 'new', element: <NewVisitPage /> },
-      { path: 'settings', element: <SettingsPage /> },
-      { path: '*', element: <BoardPage /> },
-    ],
-  },
-]);
+const router = createHashRouter(routes);
 
 export function App() {
-  return <RouterProvider router={router} />;
+  useEffect(() => {
+    // SPEC §9: Trash is emptied of items older than 30 days on app start.
+    purgeTrash(Date.now()).catch((e: unknown) => console.error('Trash purge failed', e));
+  }, []);
+
+  return (
+    <SettingsProvider>
+      <RouterProvider router={router} />
+    </SettingsProvider>
+  );
 }

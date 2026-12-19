@@ -1,0 +1,59 @@
+import { NavLink, useParams } from 'react-router';
+import { usePatient, useVisit } from '../../db/hooks';
+import { PatientHeader } from './PatientHeader';
+import { SummaryTab } from './SummaryTab';
+import styles from './PatientPage.module.css';
+
+const TABS = [
+  { path: '', label: 'Summary' },
+  { path: 'monitor', label: 'Monitor', phase: 2 },
+  { path: 'rx', label: 'Rx', phase: 3 },
+  { path: 'notes', label: 'Notes', phase: 3 },
+  { path: 'sheet', label: 'Sheet', phase: 4 },
+] as const;
+
+export function PatientPage() {
+  const { visitId, tab = '' } = useParams();
+  const visit = useVisit(visitId);
+  const patient = usePatient(visit?.patientId);
+
+  if (visit === undefined || (visit && patient === undefined)) return null; // loading
+  if (!visit || !patient) {
+    return (
+      <p className="muted">
+        This visit isn’t available (it may be in Trash). <NavLink to="/">Back to board</NavLink>
+      </p>
+    );
+  }
+
+  const current = TABS.find((t) => t.path === tab) ?? TABS[0];
+  return (
+    <article className={styles.page}>
+      <div className={styles.sticky}>
+        <PatientHeader patient={patient} visit={visit} />
+        <nav className={styles.tabs} aria-label="Patient sections">
+          {TABS.map((t) => (
+            <NavLink
+              key={t.path}
+              to={t.path ? `/v/${visit.id}/${t.path}` : `/v/${visit.id}`}
+              end
+              className={styles.tab}
+              replace
+            >
+              {t.label}
+            </NavLink>
+          ))}
+        </nav>
+      </div>
+      <div className={styles.content}>
+        {'phase' in current ? (
+          <p className="muted">
+            {current.label} arrives in Phase {current.phase}.
+          </p>
+        ) : (
+          <SummaryTab patient={patient} visit={visit} />
+        )}
+      </div>
+    </article>
+  );
+}

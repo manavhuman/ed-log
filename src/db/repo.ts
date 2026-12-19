@@ -1,0 +1,439 @@
+// The ONLY module that writes to IndexedDB (SPEC §4). Every function takes `now` last.
+// Updates and deletes first store the full previous version in `audit`.
+import type { Table } from 'dexie';
+import { db } from './schema';
+import { checkMrNo, isTempMrNo, nextTempMrNo, tempMrPrefix } from '../lib/mrNo';
+import { DAY } from '../lib/time';
+import {
+  PICCLE_SIGNS,
+  RECORD_TABLES,
+  VISIT_CHILD_TABLES,
+  type Anthro,
+  type AnthroFields,
+  type BaseRecord,
+  type Ms,
+  type Patient,
+  type PatientFields,
+  type PiccleSign,
+  type RecordTableName,
+  type RecordTables,
+  type TriState,
+  type Visit,
+  type VisitFields,
+} from './types';
+
+export const TRASH_DAYS = 30;
+
+export class MrNoTakenError extends Error {
+  constructor(
+    readonly mrNo: string,
+    readonly patientId: string,
+    readonly isDeleted: boolean,
+  ) {
+    super(`MR No. ${mrNo} already exists`);
+    this.name = 'MrNoTakenError';
+  }
+}
+
+export class ActiveVisitExistsError extends Error {
+  constructor(readonly visitId: string) {
+    super('This patient already has an active visit');
+    this.name = 'ActiveVisitExistsError';
+  }
+}
+
+export class InvalidMrNoError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidMrNoError';
+  }
+}
+
+export class NotFoundError extends Error {
+  constructor(table: string, id: string) {
+    super(`${table} ${id} not found`);
+    this.name = 'NotFoundError';
+  }
+}
+
+type Row<T extends RecordTableName> = RecordTables[T];
+type Insert<T extends RecordTableName> = Omit<Row<T>, keyof BaseRecord> & { isDemo?: boolean };
+/** A patch; a key set to `undefined` removes that field. */
+type Patch<T extends RecordTableName> = Partial<Omit<Row<T>, 'id' | 'createdAt' | 'updatedAt'>>;
+
+function tbl<T extends RecordTableName>(name: T): Table<Row<T>, string> {
+  return db.table<Row<T>, string>(name);
+}
+
+/** Deep equality for plain stored values (objects, arrays, primitives). */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  const ra = a as Record<string, unknown>;
+  const rb = b as Record<string, unknown>;
+  return ka.every((k) => k in rb && sameValue(ra[k], rb[k]));
+}
+
+function withoutUndefined<T extends object>(obj: T): T {
+  const out = { ...obj } as Record<string, unknown>;
+  for (const key of Object.keys(out)) if (out[key] === undefined) delete out[key];
+  return out as T;
+}
+
+async function insertRow<T extends RecordTableName>(
+  name: T,
+  data: Insert<T>,
+  now: Ms,
+): Promise<Row<T>> {
+  const row = withoutUndefined({
+    ...data,
+    id: crypto.randomUUID(),
+    createdAt: now,
+    updatedAt: now,
+  }) as unknown as Row<T>;
+  await tbl(name).add(row);
+  return row;
+}
+
+/** Must run inside a transaction that includes `name` and `audit`. */
+async function updateRowTx<T extends RecordTableName>(
+  name: T,
+  id: string,
+  patch: Patch<T>,
+  now: Ms,
+): Promise<Row<T>> {
+  const before = await tbl(name).get(id);
+  if (!before) throw new NotFoundError(name, id);
+  // updatedAt always moves forward so "newer wins" merges stay correct even if the clock jumps.
+  const after = withoutUndefined({
+    ...before,
+    ...patch,
+    id,
+    createdAt: before.createdAt,
+    updatedAt: Math.max(now, before.updatedAt + 1),
+  });
+  // Nothing changed → no new version, no "edited" mark.
+  if (sameValue({ ...after, updatedAt: before.updatedAt }, before)) return before;
+  await db.audit.add({ table: name, recordId: id, at: now, before });
+  await tbl(name).put(after);
+  return after;
+}
+
+export function updateRecord<T extends RecordTableName>(
+  name: T,
+  id: string,
+  patch: Patch<T>,
+  now: Ms,
+): Promise<Row<T>> {
+  return db.transaction('rw', tbl(name), db.audit, () => updateRowTx(name, id, patch, now));
+}
+
+export function softDeleteRecord<T extends RecordTableName>(
+  name: T,
+  id: string,
+  now: Ms,
+): Promise<Row<T>> {
+  return updateRecord(name, id, { deletedAt: now } as Patch<T>, now);
+}
+
+export function restoreRecord<T extends RecordTableName>(
+  name: T,
+  id: string,
+  now: Ms,
+): Promise<Row<T>> {
+  return updateRecord(name, id, { deletedAt: undefined } as Patch<T>, now);
+}
+
+// ---------- Patients ----------
+
+export interface NewPatientInput {
+  /** Omit (or leave blank) to create a temporary ID `TMP-YYMMDD-NN`. */
+  mrNo?: string;
+  name?: string;
+  sex?: PatientFields['sex'];
+  allergies?: PatientFields['allergies'];
+  comorbidities?: string[];
+  notes?: string;
+  isDemo?: boolean;
+}
+
+async function assertMrNoFree(mrNo: string, exceptPatientId?: string): Promise<void> {
+  const existing = await db.patients.where('mrNo').equals(mrNo).first();
+  if (existing && existing.id !== exceptPatientId) {
+    throw new MrNoTakenError(mrNo, existing.id, existing.deletedAt !== undefined);
+  }
+}
+
+const TEMP_SEQ_KEY = 'internal.lastTempMrNo';
+
+/**
+ * Next TMP-YYMMDD-NN. Never reuses a number, even after that temp ID was changed to a real
+ * MR No. (the last one issued is remembered in settings).
+ */
+async function issueTempMrNo(now: Ms): Promise<string> {
+  const prefix = tempMrPrefix(now);
+  const keys = await db.patients.where('mrNo').startsWith(prefix).primaryKeys();
+  const rows = await db.patients.bulkGet(keys);
+  const used = rows.flatMap((r) => (r ? [r.mrNo] : []));
+  const last = (await db.settings.get(TEMP_SEQ_KEY))?.value;
+  if (typeof last === 'string') used.push(last);
+  const mrNo = nextTempMrNo(used, now);
+  await db.settings.put({ key: TEMP_SEQ_KEY, value: mrNo });
+  return mrNo;
+}
+
+export function createPatient(input: NewPatientInput, now: Ms): Promise<Patient> {
+  return db.transaction('rw', db.patients, db.settings, async () => {
+    let mrNo: string;
+    if (input.mrNo === undefined || input.mrNo.trim() === '') {
+      mrNo = await issueTempMrNo(now);
+    } else {
+      const check = checkMrNo(input.mrNo);
+      if (check.error) throw new InvalidMrNoError(check.error);
+      mrNo = check.value;
+      await assertMrNoFree(mrNo);
+    }
+    return insertRow(
+      'patients',
+      {
+        mrNo,
+        isTempId: isTempMrNo(mrNo),
+        name: input.name?.trim() || undefined,
+        sex: input.sex,
+        allergies: input.allergies ?? { status: 'unknown' },
+        comorbidities: input.comorbidities ?? [],
+        notes: input.notes,
+        isDemo: input.isDemo,
+      },
+      now,
+    );
+  });
+}
+
+export type PatientPatch = Partial<Omit<PatientFields, 'mrNo' | 'isTempId'>>;
+
+export function updatePatient(id: string, patch: PatientPatch, now: Ms): Promise<Patient> {
+  return updateRecord('patients', id, patch, now);
+}
+
+/** Changes only `patients.mrNo` — every other table links by patientId (SPEC §4). */
+export function changeMrNo(patientId: string, raw: string, now: Ms): Promise<Patient> {
+  const check = checkMrNo(raw);
+  if (check.error) return Promise.reject(new InvalidMrNoError(check.error));
+  return db.transaction('rw', db.patients, db.audit, async () => {
+    const current = await db.patients.get(patientId);
+    if (!current) throw new NotFoundError('patients', patientId);
+    if (current.mrNo === check.value) return current;
+    await assertMrNoFree(check.value, patientId);
+    return updateRowTx(
+      'patients',
+      patientId,
+      { mrNo: check.value, isTempId: isTempMrNo(check.value) },
+      now,
+    );
+  });
+}
+
+/** Restores a soft-deleted patient and the visits deleted together with it. */
+export function restorePatient(patientId: string, now: Ms): Promise<Patient> {
+  return db.transaction('rw', db.patients, db.visits, db.audit, async () => {
+    const patient = await db.patients.get(patientId);
+    if (!patient) throw new NotFoundError('patients', patientId);
+    const deletedAt = patient.deletedAt;
+    if (deletedAt === undefined) return patient;
+    const visits = await db.visits.where('patientId').equals(patientId).toArray();
+    for (const v of visits) {
+      if (v.deletedAt === deletedAt)
+        await updateRowTx('visits', v.id, { deletedAt: undefined }, now);
+    }
+    return updateRowTx('patients', patientId, { deletedAt: undefined }, now);
+  });
+}
+
+// ---------- Visits ----------
+
+export type NewVisitInput = Partial<
+  Omit<VisitFields, 'patientId' | 'status' | 'disposition' | 'exam'>
+> & {
+  arrivalAt: Ms;
+  exam?: Partial<VisitFields['exam']>;
+  isDemo?: boolean;
+};
+
+export function emptyPiccle(): Record<PiccleSign, TriState> {
+  return Object.fromEntries(PICCLE_SIGNS.map((s) => [s, 'na'])) as Record<PiccleSign, TriState>;
+}
+
+export function startVisit(
+  patientId: string,
+  input: NewVisitInput,
+  now: Ms,
+  defaults: { monitorEveryMin: number } = { monitorEveryMin: 60 },
+): Promise<Visit> {
+  return db.transaction('rw', db.patients, db.visits, async () => {
+    const patient = await db.patients.get(patientId);
+    if (!patient || patient.deletedAt !== undefined) throw new NotFoundError('patients', patientId);
+    const visits = await db.visits.where('patientId').equals(patientId).toArray();
+    const active = visits.find((v) => v.status === 'active' && v.deletedAt === undefined);
+    if (active) throw new ActiveVisitExistsError(active.id);
+    const { exam, isDemo, ...rest } = input;
+    return insertRow(
+      'visits',
+      {
+        ...rest,
+        patientId,
+        mlc: input.mlc ?? false,
+        complaints: input.complaints ?? [],
+        exam: { ...exam, piccle: exam?.piccle ?? emptyPiccle() },
+        monitorEveryMin: input.monitorEveryMin ?? defaults.monitorEveryMin,
+        news2Scale: input.news2Scale ?? 1,
+        status: 'active',
+        isDemo,
+      },
+      now,
+    );
+  });
+}
+
+export type VisitPatch = Partial<Omit<VisitFields, 'patientId'>>;
+
+export function updateVisit(id: string, patch: VisitPatch, now: Ms): Promise<Visit> {
+  return updateRecord('visits', id, patch, now);
+}
+
+/**
+ * Moves a visit to Trash. When it was the patient's last live visit, the patient goes too
+ * (with the same timestamp, so Undo brings both back). The MR No. stays owned (SPEC §4).
+ */
+export function deleteVisit(visitId: string, now: Ms): Promise<{ patientDeleted: boolean }> {
+  return db.transaction('rw', db.patients, db.visits, db.audit, async () => {
+    const visit = await db.visits.get(visitId);
+    if (!visit) throw new NotFoundError('visits', visitId);
+    if (visit.deletedAt !== undefined) return { patientDeleted: false };
+    await updateRowTx('visits', visitId, { deletedAt: now }, now);
+    const others = await db.visits.where('patientId').equals(visit.patientId).toArray();
+    const live = others.filter((v) => v.id !== visitId && v.deletedAt === undefined);
+    if (live.length > 0) return { patientDeleted: false };
+    await updateRowTx('patients', visit.patientId, { deletedAt: now }, now);
+    return { patientDeleted: true };
+  });
+}
+
+/** Undo for deleteVisit: restores the visit, and its patient if they were deleted together. */
+export function restoreVisit(visitId: string, now: Ms): Promise<Visit> {
+  return db.transaction('rw', db.patients, db.visits, db.audit, async () => {
+    const visit = await db.visits.get(visitId);
+    if (!visit) throw new NotFoundError('visits', visitId);
+    const patient = await db.patients.get(visit.patientId);
+    if (patient?.deletedAt !== undefined && patient.deletedAt === visit.deletedAt) {
+      await updateRowTx('patients', patient.id, { deletedAt: undefined }, now);
+    }
+    return updateRowTx('visits', visitId, { deletedAt: undefined }, now);
+  });
+}
+
+// ---------- Admission (one transaction) ----------
+
+export interface AdmitInput {
+  /** Existing patient (new visit), or omit to create the patient from `patient`. */
+  patientId?: string;
+  patient: NewPatientInput;
+  visit: NewVisitInput;
+  anthro: Pick<AnthroFields, 'kind' | 'value' | 'method'>[];
+}
+
+/**
+ * New patient (or new visit for a known one) + its visit + weight/height, all or nothing.
+ * For a known patient, the identity fields in `patient` update the record (only if changed).
+ */
+export function admit(
+  input: AdmitInput,
+  now: Ms,
+  defaults: { monitorEveryMin: number },
+): Promise<{ patient: Patient; visit: Visit }> {
+  return db.transaction(
+    'rw',
+    [db.patients, db.visits, db.anthro, db.settings, db.audit],
+    async () => {
+      let patient: Patient;
+      if (input.patientId) {
+        const { mrNo: _ignored, isDemo: _demo, ...fields } = input.patient;
+        void _ignored;
+        void _demo;
+        const exists = await db.visits.where('patientId').equals(input.patientId).toArray();
+        const active = exists.find((v) => v.status === 'active' && v.deletedAt === undefined);
+        if (active) throw new ActiveVisitExistsError(active.id);
+        patient = await updateRowTx('patients', input.patientId, fields, now);
+      } else {
+        patient = await createPatient(input.patient, now);
+      }
+      const visit = await startVisit(patient.id, input.visit, now, defaults);
+      for (const a of input.anthro) {
+        await insertRow('anthro', { patientId: patient.id, visitId: visit.id, at: now, ...a }, now);
+      }
+      return { patient, visit };
+    },
+  );
+}
+
+// ---------- Weight and height ----------
+
+export function addAnthro(input: AnthroFields & { isDemo?: boolean }, now: Ms): Promise<Anthro> {
+  return insertRow('anthro', input, now);
+}
+
+// ---------- Settings ----------
+
+export async function setSetting(key: string, value: unknown): Promise<void> {
+  await db.settings.put({ key, value });
+}
+
+// ---------- Maintenance ----------
+
+/**
+ * Hard-deletes everything soft-deleted more than 30 days ago (SPEC §9), with the rows that
+ * belong to it and their audit history. Run on app start.
+ */
+export function purgeTrash(now: Ms): Promise<number> {
+  const cutoff = now - TRASH_DAYS * DAY;
+  const tables = RECORD_TABLES.map((t) => tbl(t));
+  return db.transaction('rw', [...tables, db.audit], async () => {
+    const doomed = new Map<RecordTableName, Set<string>>();
+    const mark = (t: RecordTableName, id: string) => {
+      const set = doomed.get(t) ?? new Set<string>();
+      set.add(id);
+      doomed.set(t, set);
+    };
+    for (const t of RECORD_TABLES) {
+      const rows: BaseRecord[] = await tbl(t).toArray();
+      for (const r of rows) if (r.deletedAt !== undefined && r.deletedAt <= cutoff) mark(t, r.id);
+    }
+    // Patients take their visits and weights with them; visits take their records.
+    for (const pid of doomed.get('patients') ?? []) {
+      for (const v of await db.visits.where('patientId').equals(pid).toArray())
+        mark('visits', v.id);
+      for (const a of await db.anthro.where('patientId').equals(pid).toArray())
+        mark('anthro', a.id);
+    }
+    for (const vid of doomed.get('visits') ?? []) {
+      for (const t of VISIT_CHILD_TABLES) {
+        for (const id of await tbl(t).where('visitId').equals(vid).primaryKeys()) mark(t, id);
+      }
+      // Weights and heights belong to the patient, so they stay while the patient exists.
+    }
+    let count = 0;
+    for (const [t, ids] of doomed) {
+      const list = [...ids];
+      await tbl(t).bulkDelete(list);
+      for (const id of list) {
+        await db.audit.where('[table+recordId]').equals([t, id]).delete();
+      }
+      count += list.length;
+    }
+    return count;
+  });
+}

@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { routes } from '../app/routes';
 import { SettingsProvider } from '../app/settings';
 import { db } from '../db/schema';
-import { createPatient, startVisit } from '../db/repo';
+import { addHourlyEntry, createPatient, startVisit } from '../db/repo';
 import { resetDb } from '../test/db';
 
 beforeEach(resetDb);
@@ -79,5 +79,75 @@ describe('board (SPEC §5.1)', () => {
       expect.stringContaining('222222'),
       expect.stringContaining('111111'),
     ]);
+  });
+});
+
+describe('hourly monitoring (SPEC §6)', () => {
+  it('"Save & add arrival vitals" opens the hourly sheet; a full set saves with NEWS2', async () => {
+    const user = userEvent.setup();
+    const router = renderAt('/new');
+    await user.type(screen.getByLabelText('MR No.'), '123456{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Save & add arrival vitals' }));
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/\/monitor$/));
+    const sheet = await screen.findByRole('dialog', { name: 'Hourly entry' });
+    expect(sheet).toBeTruthy();
+
+    const type = async (label: string, text: string) =>
+      user.type(within(sheet).getByLabelText(label), text);
+    await type('HR', '124');
+    await type('SBP', '82');
+    await type('DBP', '50');
+    await type('RR', '30');
+    await type('SpO2', '88');
+    await type('Temp', '101.8');
+    await type('Urine', '20');
+    await user.click(within(sheet).getByRole('button', { name: 'RA' }));
+    await user.click(within(sheet).getByRole('button', { name: 'A' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText(/^Saved \d\d:\d\d · NEWS2 12$/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const grid = await screen.findByRole('table', { name: 'Monitoring by hour' });
+    const rows = within(grid).getAllByRole('row');
+    expect(rows).toHaveLength(2); // header + one hour
+    expect(rows[1]?.textContent).toMatch(/12482\/50 \(61\)/);
+    expect(within(rows[1]!).getAllByRole('cell').at(-1)?.textContent).toBe('12');
+    expect(await db.vitals.count()).toBe(1);
+    expect((await db.fluids.toArray())[0]).toMatchObject({ kind: 'Urine', volumeMl: 20 });
+  });
+
+  it('blocks an empty entry and an impossible value', async () => {
+    const now = Date.now();
+    const p = await createPatient({ mrNo: '222222' }, now);
+    const v = await startVisit(p.id, { arrivalAt: now }, now);
+    const user = userEvent.setup();
+    renderAt(`/v/${v.id}/monitor?entry=1`);
+    const sheet = await screen.findByRole('dialog', { name: 'Hourly entry' });
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+    expect(within(sheet).getByText('Enter at least one value')).toBeTruthy();
+    await user.type(within(sheet).getByLabelText('SpO2'), '101');
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+    expect(within(sheet).getByText('0–100')).toBeTruthy();
+    expect(await db.vitals.count()).toBe(0);
+  });
+});
+
+describe('NEWS2 explanations and entry correction', () => {
+  it('"–" reveals what is missing; an entry can be deleted from its hour', async () => {
+    const now = Date.now();
+    const p = await createPatient({ mrNo: '333333' }, now);
+    const v = await startVisit(p.id, { arrivalAt: now - 3_600_000 }, now);
+    await addHourlyEntry({ visitId: v.id, at: now, vitals: { hr: 90, rr: 18 }, fluids: [] }, now);
+    const user = userEvent.setup();
+    renderAt(`/v/${v.id}/monitor`);
+    const grid = await screen.findByRole('table', { name: 'Monitoring by hour' });
+    await user.click(within(grid).getByRole('button', { name: /NEWS2 incomplete/ }));
+    expect(within(grid).getByText(/missing SpO2, air\/O2, SBP, ACVPU\/GCS, Temp/)).toBeTruthy();
+
+    await user.click(within(grid).getByRole('button', { name: /^Entries at/ }));
+    const sheet = await screen.findByRole('dialog', { name: /^Entries/ });
+    await user.click(within(sheet).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('Vitals deleted')).toBeTruthy();
+    expect((await db.vitals.toArray())[0]?.deletedAt).toBeDefined();
   });
 });

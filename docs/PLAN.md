@@ -59,7 +59,13 @@ softDeleteRecord(table, id, now) · restoreRecord(table, id, now)
 // Weight and height
 addAnthro(input, now)
 
-// (Phase 2) startInfusion · changeRate · stopInfusion · addVitals · addFluid
+// Monitoring
+addHourlyEntry({ visitId, at, vitals?, fluids[] }, now) → { vitalsId?, fluidIds }  // one transaction
+removeHourlyEntry(ids, now)                       // Undo (soft delete)
+startInfusion({ visitId, label, drug?, doseUnit?, rateMlH, at }, now)
+changeInfusionRate(id, rateMlH, at, now) · stopInfusion(id, at, now)
+editInfusion(id, { label, drug, doseUnit, rateLog, stoppedAt }, now)
+//   throws EmptyEntryError · InfusionTimeError
 // (Phase 3) addTreatment · quick-pick use counts · diagnoses · plan · investigations · notes
 
 // Settings and maintenance

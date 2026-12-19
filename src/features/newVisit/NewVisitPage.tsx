@@ -34,9 +34,11 @@ export function NewVisitPage() {
   const check = checkMrNo(mr);
   const exact = matches?.find((p) => p.mrNo === typed);
 
-  const opened = (visit: Visit) => {
+  const opened = (next: 'vitals' | 'open') => (visit: Visit) => {
     showToast('Saved');
-    void navigate(`/v/${visit.id}`, { replace: true });
+    void navigate(next === 'vitals' ? `/v/${visit.id}/monitor?entry=1` : `/v/${visit.id}`, {
+      replace: true,
+    });
   };
 
   if (step.kind === 'new') {
@@ -47,7 +49,8 @@ export function NewVisitPage() {
           initial={emptyForm(now)}
           mode="new"
           submitLabel="Save"
-          onSubmit={(s) => saveNewPatient(step.mrNo, s, monitorEveryMin).then(opened)}
+          offerVitals
+          onSubmit={(s, next) => saveNewPatient(step.mrNo, s, monitorEveryMin).then(opened(next))}
           onCancel={() => setStep({ kind: 'lookup' })}
         />
       </section>
@@ -70,7 +73,10 @@ export function NewVisitPage() {
           lastWeightKg={w?.value}
           anthroNote={note || undefined}
           submitLabel="Save"
-          onSubmit={(s) => saveReturningPatient(step.patient, s, monitorEveryMin).then(opened)}
+          offerVitals
+          onSubmit={(s, next) =>
+            saveReturningPatient(step.patient, s, monitorEveryMin).then(opened(next))
+          }
           onCancel={() => setStep({ kind: 'lookup' })}
         />
       </section>

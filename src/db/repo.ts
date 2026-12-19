@@ -9,6 +9,10 @@ import {
   RECORD_TABLES,
   VISIT_CHILD_TABLES,
   type Anthro,
+  type FluidFields,
+  type Infusion,
+  type InfusionFields,
+  type VitalsFields,
   type AnthroFields,
   type BaseRecord,
   type Ms,
@@ -384,6 +388,133 @@ export function admit(
 
 export function addAnthro(input: AnthroFields & { isDemo?: boolean }, now: Ms): Promise<Anthro> {
   return insertRow('anthro', input, now);
+}
+
+// ---------- Monitoring (SPEC §6) ----------
+
+export class EmptyEntryError extends Error {
+  constructor() {
+    super('Enter at least one value');
+    this.name = 'EmptyEntryError';
+  }
+}
+
+export class InfusionTimeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InfusionTimeError';
+  }
+}
+
+export interface HourlyEntryInput {
+  visitId: string;
+  at: Ms;
+  /** Omit when no vital sign was entered. */
+  vitals?: Omit<VitalsFields, 'visitId' | 'at'>;
+  fluids: Omit<FluidFields, 'visitId' | 'at'>[];
+  isDemo?: boolean;
+}
+
+export interface HourlyEntryIds {
+  vitalsId?: string;
+  fluidIds: string[];
+}
+
+/** One hourly sheet = one vitals set + its intake/output rows, saved together. */
+export function addHourlyEntry(input: HourlyEntryInput, now: Ms): Promise<HourlyEntryIds> {
+  const vitals = input.vitals ? withoutUndefined(input.vitals) : undefined;
+  const hasVitals = vitals !== undefined && Object.keys(vitals).length > 0;
+  if (!hasVitals && input.fluids.length === 0) return Promise.reject(new EmptyEntryError());
+  return db.transaction('rw', db.vitals, db.fluids, async () => {
+    const { visitId, at, isDemo } = input;
+    const ids: HourlyEntryIds = { fluidIds: [] };
+    if (hasVitals)
+      ids.vitalsId = (await insertRow('vitals', { ...vitals, visitId, at, isDemo }, now)).id;
+    for (const f of input.fluids) {
+      ids.fluidIds.push((await insertRow('fluids', { ...f, visitId, at, isDemo }, now)).id);
+    }
+    return ids;
+  });
+}
+
+/** Undo for addHourlyEntry (soft delete, with audit). */
+export function removeHourlyEntry(ids: HourlyEntryIds, now: Ms): Promise<void> {
+  return db.transaction('rw', db.vitals, db.fluids, db.audit, async () => {
+    if (ids.vitalsId) await updateRowTx('vitals', ids.vitalsId, { deletedAt: now }, now);
+    for (const id of ids.fluidIds) await updateRowTx('fluids', id, { deletedAt: now }, now);
+  });
+}
+
+export interface StartInfusionInput {
+  visitId: string;
+  label: string;
+  drug?: InfusionFields['drug'];
+  doseUnit?: InfusionFields['doseUnit'];
+  rateMlH: number;
+  at: Ms;
+  isDemo?: boolean;
+}
+
+/** SPEC §10: 0.1–2000 mL/h. Stopping uses stoppedAt, never rate 0. */
+function assertRate(rateMlH: number) {
+  if (!(rateMlH >= 0.1 && rateMlH <= 2000))
+    throw new InfusionTimeError('Rate must be 0.1–2000 mL/h (use Stop to stop)');
+}
+
+export function startInfusion(input: StartInfusionInput, now: Ms): Promise<Infusion> {
+  try {
+    assertRate(input.rateMlH);
+  } catch (e) {
+    return Promise.reject(e as Error);
+  }
+  const { rateMlH, at, ...rest } = input;
+  return insertRow(
+    'infusions',
+    { ...rest, label: rest.label.trim(), rateLog: [{ at, rateMlH }] },
+    now,
+  );
+}
+
+/** Appends a rate change. Must be after the last change and before any stop. */
+export function changeInfusionRate(id: string, rateMlH: number, at: Ms, now: Ms) {
+  return db.transaction('rw', db.infusions, db.audit, async () => {
+    assertRate(rateMlH);
+    const inf = await db.infusions.get(id);
+    if (!inf) throw new NotFoundError('infusions', id);
+    if (inf.stoppedAt !== undefined) throw new InfusionTimeError('This infusion is stopped');
+    const last = inf.rateLog.reduce((m, r) => Math.max(m, r.at), -Infinity);
+    if (at <= last) throw new InfusionTimeError('Must be after the last rate change');
+    return updateRowTx('infusions', id, { rateLog: [...inf.rateLog, { at, rateMlH }] }, now);
+  });
+}
+
+export function stopInfusion(id: string, at: Ms, now: Ms) {
+  return db.transaction('rw', db.infusions, db.audit, async () => {
+    const inf = await db.infusions.get(id);
+    if (!inf) throw new NotFoundError('infusions', id);
+    const last = inf.rateLog.reduce((m, r) => Math.max(m, r.at), -Infinity);
+    if (at <= last) throw new InfusionTimeError('Must be after the last rate change');
+    return updateRowTx('infusions', id, { stoppedAt: at }, now);
+  });
+}
+
+/** Edit history: replace the rate log and stop time (validated, sorted). */
+export function editInfusion(
+  id: string,
+  patch: Pick<InfusionFields, 'label' | 'drug' | 'doseUnit' | 'rateLog' | 'stoppedAt'>,
+  now: Ms,
+) {
+  return db.transaction('rw', db.infusions, db.audit, async () => {
+    if (patch.rateLog.length === 0) throw new InfusionTimeError('Keep at least one rate');
+    patch.rateLog.forEach((r) => assertRate(r.rateMlH));
+    const rateLog = [...patch.rateLog].sort((a, b) => a.at - b.at);
+    if (new Set(rateLog.map((r) => r.at)).size !== rateLog.length)
+      throw new InfusionTimeError('Two rate changes at the same time');
+    const last = rateLog[rateLog.length - 1]!.at;
+    if (patch.stoppedAt !== undefined && patch.stoppedAt <= last)
+      throw new InfusionTimeError('Stop must be after the last rate change');
+    return updateRowTx('infusions', id, { ...patch, label: patch.label.trim(), rateLog }, now);
+  });
 }
 
 // ---------- Settings ----------

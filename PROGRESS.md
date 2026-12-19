@@ -74,8 +74,8 @@ Notes
 - ✅ Tests: repo (15: create, MR change re-keys nothing, uniqueness, soft delete/restore, audit,
   purge), anthropometry §7.4 vectors, rounding, MR No., board sort/search, form mapping, screen flows
   (new patient, existing MR No., temp ID, board order), E2E patient survives offline reload
-- ⏳ "Save & add arrival vitals" button — Phase 2 (needs the hourly entry sheet)
-- ⏳ Board badges (vitals due, NEWS2, pending, infusions) — Phases 2–3
+- ✅ "Save & add arrival vitals" button — done in Phase 2
+- ✅ Board badges vitals due, NEWS2, infusions — Phase 2 · ⏳ pending badge — Phase 3
 - ⏳ Close visit / disposition / Reopen — Phase 3
 
 Notes
@@ -97,7 +97,55 @@ Notes
 
 ## Phase 2 — Hourly monitoring
 
-⏳ not started
+- ✅ Clinical maths in `src/lib/calc` (pure, null when an input is missing): MAP, shock index, °F/°C,
+  mg/dL→mmol/L, GCS (`13 (E3V4M6)`, `7T (E2VTM5)`), NEWS2 scale 1 and 2 with bands, "(from GCS)",
+  n/a for age < 16 / pregnant / IMV; infusion volume from the rate log; dose in all 11 units with
+  mcg↔mg↔g conversion and unit-fit check; I/O windows (`[)` hours and fluid days, `(]` rolling,
+  never before arrival), boundary output belongs to the ending fluid day; UO mL/kg/h; 6-h flag
+- ✅ Every §7.4 vector and every NEWS2 band boundary tested; DEMO-001 at 14:00 gives In 1451 ·
+  Out 210 · Net +1241, RL 425, norad 26, UO 0.83 / 0.55 over 5.3 h, NEWS2 12/12/6/5
+- ✅ Hourly entry sheet: time chips (Now · :00 this hour · −15 m · −30 m · −1 h) + picker, ≤ 5 min
+  ahead; HR · SBP/DBP · RR · SpO2 + O2 device (flow / FiO2 per device) · Temp in °F/°C · ACVPU ·
+  GCS E/V/M · CBG or HI/LO · Pain; intake rows with fluid list, running infusions shown read-only
+  with their volume; Urine (0 = measured none, blank = not measured) + other output rows;
+  previous values as grey placeholders; §10 hard limits block, soft warnings allow saving;
+  double-count warnings ("already counted automatically" / "Already counted from Rx.");
+  saved in one transaction; toast "Saved 12:00 · NEWS2 6 · Undo"
+- ✅ "Save & add arrival vitals" on the new patient / new visit form opens the sheet
+- ✅ Vitals-due badge: grey `due in 12m`, amber `due now`, red `overdue 40m`, red `no vitals`
+- ✅ Board line 2: due badge, NEWS2 badge by band (last complete score `NEWS2 6 @12:00` when the
+  latest set is incomplete), a chip per running infusion with drug and dose (`Norad 0.22`)
+- ✅ Monitor tab: fluid-balance strip (last 1 h · fluid day · since arrival; UO last 1 h and since
+  arrival; 6-h flag), infusions panel (start with optional drug/dose unit and live dose preview,
+  change rate, stop, edit history, delete with Undo), sparklines (HR, MAP, SpO2, RR, Temp, UO;
+  12 h), grid by clock hour newest first — phone text rows, laptop table with sticky header,
+  "Net ≈", UO mL/kg/h, NEWS2; NEWS2 tints (1 faint, 2 amber bold, 3 red bold + "!"), CBG and UO flags
+- ✅ Per-patient "Vitals every" (15/30/60/120/240) and "SpO2 target 88–92%" (NEWS2 scale 2)
+- ✅ Summary "Now" card: latest vitals with time and NEWS2, due badge, I/O since arrival, UO last 1 h
+- ✅ Closed visits: every calculation stops at the disposition time (ready for Phase 3)
+- ✅ Tests: calc (vectors, boundaries, windows, doses), repo (hourly entry + undo, infusion rules),
+  form validation, board badges, screen flow (Save & add vitals → NEWS2 12 in the grid), E2E
+  (hourly entry survives an offline reload)
+- ⏳ Rx fluids that count as intake are included in I/O, but logging them arrives with the Rx tab
+  (Phase 3)
+- ⏳ `v` shortcut, Ctrl/Cmd+Enter, Enter → next field — Phase 6
+
+Notes
+
+- GCS is entered as one-tap rows (E 1–4, V 1–5/T, M 1–6) instead of +/− steppers — fewer taps.
+- With GCS V = "T" the consciousness score can't come from GCS, so NEWS2 needs ACVPU in that case.
+- FiO2 can be typed as 0.4 or 40 (read as %).
+- "UO last 1 h" divides by the real time since arrival when the patient arrived < 1 h ago
+  (window never starts before arrival, SPEC §7.2).
+- Tapping NEWS2 "–" or "n/a" shows what's missing or why; "(from GCS)" shows in every view.
+- The due badge counts only entries with a core observation (HR, BP, RR, SpO2, temp, ACVPU, GCS);
+  a CBG-, pain- or I/O-only entry doesn't reset it (flagged to Manav).
+- Tap an hour's time in the grid to see its entries and delete a wrong one (Undo); correct by
+  re-entering. Rate changes and stops have Undo.
+- CBG is entered in the unit chosen in settings (mmol/L converted to mg/dL for storage).
+- Spec review (subagent) findings fixed: NEWS2 reasons, double-tap saves, rate limits in Edit
+  history, Undo for rate/stop, deleting entries, dose unit cleared when it stops fitting, CBG
+  unit, React key, colour-only tints (dotted underline / "!" added).
 
 ## Phase 3 — Clinical record
 

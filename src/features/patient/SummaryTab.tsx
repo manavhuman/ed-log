@@ -1,5 +1,6 @@
 import type { Patient, Visit } from '../../db/types';
 import { AnthroCard } from './AnthroCard';
+import { SnapshotCard } from '../monitor/SnapshotCard';
 import styles from './cards.module.css';
 
 export function SummaryTab({ patient, visit }: { patient: Patient; visit: Visit }) {
@@ -11,6 +12,7 @@ export function SummaryTab({ patient, visit }: { patient: Patient; visit: Visit 
         : 'not recorded';
   return (
     <>
+      <SnapshotCard patient={patient} visit={visit} />
       <AnthroCard patient={patient} visit={visit} />
       <section className={styles.card} aria-labelledby="arrival-h">
         <h2 id="arrival-h">Arrival</h2>

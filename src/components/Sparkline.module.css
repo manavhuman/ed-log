@@ -1,0 +1,42 @@
+.spark {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.caption {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 0.875rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.caption strong {
+  color: var(--text);
+}
+
+.unit {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.spark svg {
+  width: 100%;
+  height: 32px;
+  overflow: visible;
+}
+
+.line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.dot {
+  fill: var(--accent);
+}

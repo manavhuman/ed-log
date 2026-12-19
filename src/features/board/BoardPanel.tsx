@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { useBoardData } from '../../db/hooks';
+import { useBoardData, useBoardMonitor } from '../../db/hooks';
 import { setSetting } from '../../db/repo';
 import { buildBoard, type BoardFilter } from '../../lib/board';
 import { useNow } from '../../app/useNow';
 import { useSettings } from '../../app/settings';
 import { BoardRowItem } from './BoardRowItem';
+import { rowBadges } from './rowBadges';
 import styles from './BoardPanel.module.css';
 
 const FILTERS: { value: BoardFilter; label: string }[] = [
@@ -28,6 +29,11 @@ export function BoardPanel() {
         ? buildBoard(data.visits, data.patients, { filter, query, sort: settings.boardSort, now })
         : [],
     [data, filter, query, settings.boardSort, now],
+  );
+  const active = data?.visits.filter((v) => v.status === 'active') ?? [];
+  const monitor = useBoardMonitor(
+    active.map((v) => v.id),
+    active.map((v) => v.patientId),
   );
 
   return (
@@ -82,7 +88,12 @@ export function BoardPanel() {
       <ul className={styles.list}>
         {rows.map((r) => (
           <li key={r.visit.id}>
-            <BoardRowItem row={r} now={now} showName={settings.boardShowNames} />
+            <BoardRowItem
+              row={r}
+              now={now}
+              showName={settings.boardShowNames}
+              badges={rowBadges(r.visit, r.patient.id, monitor, now)}
+            />
           </li>
         ))}
       </ul>

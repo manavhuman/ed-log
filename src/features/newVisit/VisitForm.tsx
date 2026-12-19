@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '../../components/Button';
 import { useNow } from '../../app/useNow';
 import { validateForm, type VisitFormState } from './formState';
@@ -19,7 +19,10 @@ interface Props {
   /** Shown above weight/height, e.g. last values from a previous visit. */
   anthroNote?: ReactNode;
   submitLabel: string;
-  onSubmit: (s: VisitFormState) => Promise<void>;
+  /** `next`: 'vitals' when "Save & add arrival vitals" was pressed. */
+  onSubmit: (s: VisitFormState, next: 'vitals' | 'open') => Promise<void>;
+  /** New visits: primary "Save & add arrival vitals", secondary Save (SPEC §5.2). */
+  offerVitals?: boolean;
   onCancel: () => void;
 }
 
@@ -31,6 +34,7 @@ export function VisitForm({
   submitLabel,
   onSubmit,
   onCancel,
+  offerVitals = false,
 }: Props) {
   const [s, setState] = useState(initial);
   const [tried, setTried] = useState(false);
@@ -41,14 +45,14 @@ export function VisitForm({
   const { errors, warnings } = validateForm(s, now, lastWeightKg);
   const shownErrors = tried ? errors : {};
 
-  const submit = async (e: FormEvent) => {
+  const submit = async (e: { preventDefault(): void }, next: 'vitals' | 'open') => {
     e.preventDefault();
     setTried(true);
     if (Object.keys(errors).length > 0) return;
     setBusy(true);
     setFailure(undefined);
     try {
-      await onSubmit(s);
+      await onSubmit(s, next);
     } catch (err) {
       setFailure(err instanceof Error ? err.message : 'Could not save');
       setBusy(false);
@@ -56,7 +60,11 @@ export function VisitForm({
   };
 
   return (
-    <form className={styles.form} onSubmit={(e) => void submit(e)} noValidate>
+    <form
+      className={styles.form}
+      onSubmit={(e) => void submit(e, offerVitals ? 'vitals' : 'open')}
+      noValidate
+    >
       <IdentitySection s={s} set={set} errors={shownErrors} />
       <ArrivalSection s={s} set={set} errors={shownErrors} />
       <ComplaintsSection s={s} set={set} errors={shownErrors} />
@@ -75,8 +83,13 @@ export function VisitForm({
       )}
       <div className={styles.actions}>
         <Button type="submit" variant="primary" disabled={busy}>
-          {submitLabel}
+          {offerVitals ? 'Save & add arrival vitals' : submitLabel}
         </Button>
+        {offerVitals && (
+          <Button variant="secondary" disabled={busy} onClick={(e) => void submit(e, 'open')}>
+            {submitLabel}
+          </Button>
+        )}
         <Button variant="ghost" onClick={onCancel}>
           Cancel
         </Button>

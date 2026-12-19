@@ -1,0 +1,267 @@
+.tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.card h2 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.cardHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.check {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--tap);
+}
+
+.check input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.io {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+}
+
+.io th,
+.io td {
+  text-align: right;
+  padding: var(--space-1) var(--space-2);
+}
+
+.io th[scope='row'],
+.io thead th:first-child {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.io thead th {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.uo {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.flag {
+  margin: 0;
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.sparks {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-3) var(--space-4);
+}
+
+@media (min-width: 640px) {
+  .sparks {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.infList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.infList li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.infMeta {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.infActions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.stopped strong {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.list li {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  line-height: 1.5;
+}
+
+.list li.subRow {
+  padding-left: var(--space-4);
+  color: var(--muted);
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.grid {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+}
+
+.grid th,
+.grid td {
+  padding: var(--space-1) 6px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.grid thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  font-size: 0.8125rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.grid tbody th {
+  text-align: left;
+}
+
+.grid tr.subRow th {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* NEWS2 parameter tints — colour is never the only signal (bold / "!"). */
+.t1 {
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
+  text-decoration: underline dotted;
+  border-radius: 4px;
+  padding: 0 2px;
+}
+
+.t2 {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.t3 {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.amber {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.medium {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.high {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.linkish {
+  background: none;
+  border: 0;
+  padding: 0 2px;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted;
+  cursor: pointer;
+  min-height: 24px;
+}
+
+.why {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.alert {
+  margin: 0;
+  color: var(--red);
+  font-weight: 600;
+}
+
+.entryList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.entryList li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeBtn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: underline dotted;
+  cursor: pointer;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  text-align: left;
+}

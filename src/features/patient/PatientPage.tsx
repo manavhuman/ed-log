@@ -2,11 +2,12 @@ import { NavLink, useParams } from 'react-router';
 import { usePatient, useVisit } from '../../db/hooks';
 import { PatientHeader } from './PatientHeader';
 import { SummaryTab } from './SummaryTab';
+import { MonitorTab } from '../monitor/MonitorTab';
 import styles from './PatientPage.module.css';
 
 const TABS = [
   { path: '', label: 'Summary' },
-  { path: 'monitor', label: 'Monitor', phase: 2 },
+  { path: 'monitor', label: 'Monitor' },
   { path: 'rx', label: 'Rx', phase: 3 },
   { path: 'notes', label: 'Notes', phase: 3 },
   { path: 'sheet', label: 'Sheet', phase: 4 },
@@ -50,6 +51,8 @@ export function PatientPage() {
           <p className="muted">
             {current.label} arrives in Phase {current.phase}.
           </p>
+        ) : current.path === 'monitor' ? (
+          <MonitorTab patient={patient} visit={visit} />
         ) : (
           <SummaryTab patient={patient} visit={visit} />
         )}

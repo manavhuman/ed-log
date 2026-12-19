@@ -1,0 +1,25 @@
+.title {
+  margin-bottom: var(--space-4);
+}
+
+.card {
+  padding: var(--space-4);
+  background: var(--surface);
+  border: var(--hairline);
+  border-radius: var(--radius);
+}
+
+.list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-4);
+  margin: 0 0 var(--space-3);
+}
+
+.list dt {
+  color: var(--muted);
+}
+
+.list dd {
+  margin: 0;
+}

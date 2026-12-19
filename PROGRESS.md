@@ -75,8 +75,8 @@ Notes
   purge), anthropometry §7.4 vectors, rounding, MR No., board sort/search, form mapping, screen flows
   (new patient, existing MR No., temp ID, board order), E2E patient survives offline reload
 - ✅ "Save & add arrival vitals" button — done in Phase 2
-- ✅ Board badges vitals due, NEWS2, infusions — Phase 2 · ⏳ pending badge — Phase 3
-- ⏳ Close visit / disposition / Reopen — Phase 3
+- ✅ Board badges vitals due, NEWS2, infusions — Phase 2 · pending badge — Phase 3
+- ✅ Close visit / disposition / Reopen — done in Phase 3
 
 Notes
 
@@ -126,8 +126,7 @@ Notes
 - ✅ Tests: calc (vectors, boundaries, windows, doses), repo (hourly entry + undo, infusion rules),
   form validation, board badges, screen flow (Save & add vitals → NEWS2 12 in the grid), E2E
   (hourly entry survives an offline reload)
-- ⏳ Rx fluids that count as intake are included in I/O, but logging them arrives with the Rx tab
-  (Phase 3)
+- ✅ Rx fluids that count as intake are included in I/O (logging them arrived with the Rx tab, Phase 3)
 - ⏳ `v` shortcut, Ctrl/Cmd+Enter, Enter → next field — Phase 6
 
 Notes
@@ -149,7 +148,51 @@ Notes
 
 ## Phase 3 — Clinical record
 
-⏳ not started
+- ✅ Rx tab: quick-add with autocomplete from my own entries and the §13 seed list (`ond` →
+  `Inj. Ondansetron 4 mg IV STAT` once logged); ↑/↓/Enter; my entries log at once (toast with
+  Undo), a seed name opens the full form pre-filled for the dose
+- ✅ Full form: time chips, kind, form, name, dose, route, frequency, volume + "Count in intake"
+  (on for fluids), "Done by me" (procedures), note; §10 limits; edit and delete (Undo)
+- ✅ "Frequent" chips learned from use (pinned first, then used ≥ 2 times); tap logs now
+- ✅ List grouped by hour, newest first, with Repeat and Edit; lines in the §8.2 format
+  (`Inj. Ceftriaxone 2 g IV STAT`, `IVF RL 1000 mL bolus`, `R IJV CVC (USG-guided)`)
+- ✅ Diagnosis: add inline (learned suggestions), tap status to cycle provisional → working →
+  final → ruled out, ↑/↓ reorder, remove (Undo)
+- ✅ Plan: add, tap to tick (time-stamped), long-press / right-click / Delete key to cancel (Undo)
+- ✅ Investigations: quick-add chips (learned first, then seed), tap to advance Ordered → Awaiting →
+  Resulted (asks for the result text), critical flag, edit time, remove (Undo)
+- ✅ Notes tab: note / review / event / adverse event (⚠️), time defaults to now, chronological
+  list with edit and delete
+- ✅ Initial assessment (collapsed): HOPI, past / drug / personal history, GC, PICCLE tri-state
+  (+ "All absent"), CVS / RS / P/A / CNS / Local with one-tap "Normal" templates
+- ✅ Close visit (disposition type, to, time, note; warns about running infusions; Undo) and
+  Reopen (menu and banner; refused if another visit of the patient is active)
+- ✅ AIIMS triage hint from the first vitals set (Summary and Monitor) ("Meets AIIMS red criteria: SBP < 90, SI > 1");
+  "Set triage RED" only on tap (Undo); AIIMS scale only
+- ✅ Board: line 2 shows the top diagnosis (else first complaint), `⏳ n` badge (pending plan +
+  ordered/awaiting investigations), search includes diagnoses
+- ✅ Laptop layout: board and patient panes now scroll separately (the board no longer scrolls away)
+- ✅ Tests: pure (line formats, seed parsing, autocomplete ranking, Frequent, hour grouping,
+  status cycles, ⏳ count, AIIMS criteria and boundaries), repo (learning, ordering, plan/inv
+  status, validation, close/reopen), screen flows (Rx, Summary cards, hint, assessment, notes,
+  close/reopen)
+- ⏳ Pin / remove / reorder Frequent picks — Settings → Quick lists (Phase 5)
+- ⏳ `t` shortcut, Ctrl/Cmd+Enter — Phase 6
+
+Notes
+
+- Choosing a seed drug (no dose yet) opens the form; choosing one of my own entries logs it now.
+- Diagnoses start as "provisional"; to change the text, remove and re-add.
+- The triage hint's Dismiss lasts until the page reloads.
+- Entries at the same minute keep entry order by `createdAt` (the Phase 5 demo generator must
+  give same-minute rows increasing `now`).
+- A closed visit: Rx logged after the disposition time warns "not counted in I/O"; the close
+  sheet warns when entries exist after the chosen time; reopening reminds to check infusions
+  still marked running (they then count through the closed period — flagged to Manav).
+- Spec review (subagent) findings fixed: same-minute order, "To" carried across dispositions,
+  investigation result time, triage hint also on Monitor, blood line without note, volume on
+  drugs, > 24 h before arrival now a warning, note kind resets, double-Enter guards, keyboard
+  after long-press, screen-reader label on investigation rows.
 
 ## Phase 4 — Case sheet and sharing
 

@@ -5,6 +5,7 @@ import { displayNews2 } from '../../lib/calc/news2';
 import { infusionDose, rateAt, formatDose } from '../../lib/calc/infusion';
 import { dueLabel, lastObservationAt, vitalsDue } from '../../lib/monitor/due';
 import { news2BadgeLabel } from '../../lib/monitor/format';
+import { pendingCount } from '../../lib/record/record';
 import { news2Context } from '../monitor/news2Context';
 import { shortLabel } from '../monitor/infusionText';
 
@@ -12,6 +13,8 @@ export type Tone = 'neutral' | 'amber' | 'red';
 export interface RowBadges {
   due: { label: string; tone: Tone } | null;
   news2: { label: string; tone: Tone } | null;
+  /** Pending plan items + ordered/awaiting investigations (0 = no badge). */
+  pending: number;
   infusions: string[];
 }
 
@@ -21,7 +24,7 @@ export function rowBadges(
   mon: BoardMonitor | undefined,
   now: number,
 ): RowBadges {
-  const none: RowBadges = { due: null, news2: null, infusions: [] };
+  const none: RowBadges = { due: null, news2: null, pending: 0, infusions: [] };
   if (visit.status !== 'active' || !mon) return none;
   const vitals = mon.vitalsByVisit.get(visit.id) ?? [];
   const state = vitalsDue(lastObservationAt(vitals), visit.monitorEveryMin, now);
@@ -50,5 +53,9 @@ export function rowBadges(
       ? [`${shortLabel(inf.label)} ${formatDose(d.value, d.unit, false)}`]
       : [];
   });
-  return { due, news2, infusions };
+  const pending = pendingCount(
+    mon.planByVisit.get(visit.id) ?? [],
+    mon.investigationsByVisit.get(visit.id) ?? [],
+  );
+  return { due, news2, pending, infusions };
 }

@@ -9,7 +9,18 @@ import {
   RECORD_TABLES,
   VISIT_CHILD_TABLES,
   type Anthro,
+  type Diagnosis,
+  type DiagnosisStatus,
   type FluidFields,
+  type Investigation,
+  type InvestigationStatus,
+  type Note,
+  type NoteKind,
+  type PlanItem,
+  type PlanStatus,
+  type QuickPickKind,
+  type Treatment,
+  type TreatmentFields,
   type Infusion,
   type InfusionFields,
   type VitalsFields,
@@ -514,6 +525,273 @@ export function editInfusion(
     if (patch.stoppedAt !== undefined && patch.stoppedAt <= last)
       throw new InfusionTimeError('Stop must be after the last rate change');
     return updateRowTx('infusions', id, { ...patch, label: patch.label.trim(), rateLog }, now);
+  });
+}
+
+// ---------- Clinical record (SPEC §5.3) ----------
+
+/** A form value that can't be saved; the message is shown as is. */
+export class ValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ValidationError';
+  }
+}
+
+function required(text: string, what: string): string {
+  const t = text.trim();
+  if (t === '') throw new ValidationError(`Enter the ${what}`);
+  return t;
+}
+
+/** Wraps sync validation so callers always get a rejected promise, never a throw. */
+function attempt<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return fn();
+  } catch (e) {
+    return Promise.reject(e as Error);
+  }
+}
+
+/** Learns (or re-learns) a quick pick: one more use, now. Inside a quickPicks+audit transaction. */
+async function learnPickTx(
+  kind: QuickPickKind,
+  text: string,
+  payload: Partial<TreatmentFields> | undefined,
+  now: Ms,
+): Promise<void> {
+  const found = await db.quickPicks.where('[kind+text]').equals([kind, text]).first();
+  if (!found) {
+    await insertRow('quickPicks', { kind, text, payload, uses: 1, lastUsedAt: now }, now);
+    return;
+  }
+  const revived = found.deletedAt !== undefined;
+  await updateRowTx(
+    'quickPicks',
+    found.id,
+    { uses: revived ? 1 : found.uses + 1, lastUsedAt: now, deletedAt: undefined, payload },
+    now,
+  );
+}
+
+export interface TreatmentInput extends Omit<TreatmentFields, 'name'> {
+  name: string;
+  isDemo?: boolean;
+  /** Quick-pick text and payload to learn (from `pickText` / `toPayload`); omit to learn nothing. */
+  learn?: { text: string; payload: Partial<TreatmentFields> };
+}
+
+function checkTreatment(t: Partial<TreatmentFields>) {
+  if (t.volumeMl !== undefined && !(t.volumeMl >= 0 && t.volumeMl <= 10000))
+    throw new ValidationError('Volume must be 0–10,000 mL');
+}
+
+/** Logs a drug, fluid or procedure and learns it for autocomplete and "Frequent". */
+export function addTreatment(input: TreatmentInput, now: Ms): Promise<Treatment> {
+  return attempt(() => {
+    const { learn, ...fields } = input;
+    const name = required(fields.name, 'name');
+    checkTreatment(fields);
+    return db.transaction('rw', db.treatments, db.quickPicks, db.audit, async () => {
+      const row = await insertRow('treatments', { ...fields, name }, now);
+      if (learn) {
+        const kind: QuickPickKind = fields.kind === 'procedure' ? 'procedure' : 'drug';
+        await learnPickTx(kind, learn.text, learn.payload, now);
+      }
+      return row;
+    });
+  });
+}
+
+export function updateTreatment(
+  id: string,
+  patch: Partial<Omit<TreatmentFields, 'visitId'>>,
+  now: Ms,
+): Promise<Treatment> {
+  return attempt(() => {
+    if (patch.name !== undefined) patch = { ...patch, name: required(patch.name, 'name') };
+    checkTreatment(patch);
+    return updateRecord('treatments', id, patch, now);
+  });
+}
+
+async function liveByVisit<T extends 'diagnoses' | 'planItems'>(name: T, visitId: string) {
+  const rows = (await tbl(name).where('visitId').equals(visitId).toArray()) as RecordTables[T][];
+  return rows
+    .filter((r) => r.deletedAt === undefined)
+    .sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
+}
+
+export function addDiagnosis(
+  input: { visitId: string; text: string; status?: DiagnosisStatus; isDemo?: boolean },
+  now: Ms,
+): Promise<Diagnosis> {
+  return attempt(() => {
+    const text = required(input.text, 'diagnosis');
+    return db.transaction('rw', db.diagnoses, db.quickPicks, db.audit, async () => {
+      const list = await liveByVisit('diagnoses', input.visitId);
+      const order = (list.at(-1)?.order ?? -1) + 1;
+      const row = await insertRow(
+        'diagnoses',
+        {
+          visitId: input.visitId,
+          text,
+          status: input.status ?? 'provisional',
+          order,
+          isDemo: input.isDemo,
+        },
+        now,
+      );
+      await learnPickTx('diagnosis', text, undefined, now);
+      return row;
+    });
+  });
+}
+
+/** Moves a diagnosis or plan item one place up (-1) or down (+1); renumbers the list 0…n-1. */
+export function moveItem(
+  name: 'diagnoses' | 'planItems',
+  id: string,
+  dir: -1 | 1,
+  now: Ms,
+): Promise<void> {
+  return db.transaction('rw', tbl(name), db.audit, async () => {
+    const row = await tbl(name).get(id);
+    if (!row) throw new NotFoundError(name, id);
+    const list = await liveByVisit(name, row.visitId);
+    const i = list.findIndex((r) => r.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j]!, list[i]!];
+    for (const [order, r] of list.entries()) {
+      if (r.order !== order) await updateRowTx(name, r.id, { order }, now);
+    }
+  });
+}
+
+export function addPlanItem(
+  input: { visitId: string; text: string; isDemo?: boolean },
+  now: Ms,
+): Promise<PlanItem> {
+  return attempt(() => {
+    const text = required(input.text, 'plan item');
+    return db.transaction('rw', db.planItems, async () => {
+      const list = await liveByVisit('planItems', input.visitId);
+      const order = (list.at(-1)?.order ?? -1) + 1;
+      return insertRow(
+        'planItems',
+        { visitId: input.visitId, text, status: 'pending', order, isDemo: input.isDemo },
+        now,
+      );
+    });
+  });
+}
+
+/** Done gets a time stamp (`at`, default now); pending or cancelled clears it. */
+export function setPlanStatus(id: string, status: PlanStatus, now: Ms, at: Ms = now) {
+  return updateRecord('planItems', id, { status, doneAt: status === 'done' ? at : undefined }, now);
+}
+
+export function addInvestigation(
+  input: { visitId: string; name: string; at?: Ms; isDemo?: boolean },
+  now: Ms,
+): Promise<Investigation> {
+  return attempt(() => {
+    const name = required(input.name, 'investigation');
+    return db.transaction('rw', db.investigations, db.quickPicks, db.audit, async () => {
+      const row = await insertRow(
+        'investigations',
+        {
+          visitId: input.visitId,
+          name,
+          status: 'ordered',
+          statusAt: input.at ?? now,
+          isDemo: input.isDemo,
+        },
+        now,
+      );
+      await learnPickTx('investigation', name, undefined, now);
+      return row;
+    });
+  });
+}
+
+/** Moves an investigation to a status at a time; Resulted needs the result text. */
+export function setInvestigationStatus(
+  id: string,
+  change: { status: InvestigationStatus; at: Ms; result?: string; critical?: boolean },
+  now: Ms,
+): Promise<Investigation> {
+  return attempt(() => {
+    const result = change.result?.trim() || undefined;
+    if (change.status === 'resulted' && !result) throw new ValidationError('Enter the result');
+    return updateRecord(
+      'investigations',
+      id,
+      {
+        status: change.status,
+        statusAt: change.at,
+        result: change.status === 'resulted' ? result : undefined,
+        critical: change.status === 'resulted' && change.critical ? true : undefined,
+      },
+      now,
+    );
+  });
+}
+
+export function addNote(
+  input: { visitId: string; at: Ms; kind: NoteKind; text: string; isDemo?: boolean },
+  now: Ms,
+): Promise<Note> {
+  return attempt(() => {
+    const text = required(input.text, 'note');
+    return insertRow('notes', { ...input, text }, now);
+  });
+}
+
+export function updateNote(
+  id: string,
+  patch: { at?: Ms; kind?: NoteKind; text?: string },
+  now: Ms,
+): Promise<Note> {
+  return attempt(() => {
+    const p = patch.text !== undefined ? { ...patch, text: required(patch.text, 'note') } : patch;
+    return updateRecord('notes', id, p, now);
+  });
+}
+
+// ---------- Close and reopen (SPEC §5.3) ----------
+
+export function closeVisit(
+  visitId: string,
+  disposition: NonNullable<Visit['disposition']>,
+  now: Ms,
+): Promise<Visit> {
+  return db.transaction('rw', db.visits, db.audit, async () => {
+    const visit = await db.visits.get(visitId);
+    if (!visit) throw new NotFoundError('visits', visitId);
+    if (disposition.at < visit.arrivalAt)
+      throw new ValidationError('Disposition time can’t be before arrival');
+    const d = withoutUndefined({
+      ...disposition,
+      to: disposition.to?.trim() || undefined,
+      note: disposition.note?.trim() || undefined,
+    });
+    return updateRowTx('visits', visitId, { status: 'closed', disposition: d }, now);
+  });
+}
+
+/** Back to active; the disposition is kept only in History. One active visit per patient. */
+export function reopenVisit(visitId: string, now: Ms): Promise<Visit> {
+  return db.transaction('rw', db.visits, db.audit, async () => {
+    const visit = await db.visits.get(visitId);
+    if (!visit) throw new NotFoundError('visits', visitId);
+    const others = await db.visits.where('patientId').equals(visit.patientId).toArray();
+    const active = others.find(
+      (v) => v.id !== visitId && v.status === 'active' && v.deletedAt === undefined,
+    );
+    if (active) throw new ActiveVisitExistsError(active.id);
+    return updateRowTx('visits', visitId, { status: 'active', disposition: undefined }, now);
   });
 }
 

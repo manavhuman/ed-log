@@ -86,3 +86,55 @@ export function NumberField({ integer, ...props }: InputProps & { integer?: bool
     />
   );
 }
+
+export function TextAreaField({
+  label,
+  error,
+  warning,
+  hint,
+  value,
+  onChange,
+  rows = 3,
+  ...rest
+}: FieldMessages & {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  rows?: number;
+  placeholder?: string;
+  autoFocus?: boolean;
+}) {
+  return (
+    <Field label={label} error={error} warning={warning} hint={hint}>
+      {(id, describedBy) => (
+        <textarea
+          id={id}
+          className={styles.input}
+          value={value}
+          rows={rows}
+          onChange={(e) => onChange(e.target.value)}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy}
+          {...rest}
+        />
+      )}
+    </Field>
+  );
+}
+
+export function Checkbox({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className={styles.check}>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      {label}
+    </label>
+  );
+}

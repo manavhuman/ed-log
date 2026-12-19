@@ -66,6 +66,15 @@ startInfusion({ visitId, label, drug?, doseUnit?, rateMlH, at }, now)
 changeInfusionRate(id, rateMlH, at, now) · stopInfusion(id, at, now)
 editInfusion(id, { label, drug, doseUnit, rateLog, stoppedAt }, now)
 //   throws EmptyEntryError · InfusionTimeError
+
+// Clinical record (throw ValidationError with a user-facing message)
+addTreatment({ ...TreatmentFields, learn?: { text, payload } }, now)  // + learns a quick pick
+updateTreatment(id, patch, now)
+addDiagnosis({ visitId, text, status? }, now) · moveItem('diagnoses' | 'planItems', id, -1 | 1, now)
+addPlanItem({ visitId, text }, now) · setPlanStatus(id, status, now, at?)
+addInvestigation({ visitId, name, at? }, now) · setInvestigationStatus(id, { status, at, result?, critical? }, now)
+addNote({ visitId, at, kind, text }, now) · updateNote(id, patch, now)
+closeVisit(visitId, { type, to?, at, note? }, now) · reopenVisit(visitId, now)
 // (Phase 3) addTreatment · quick-pick use counts · diagnoses · plan · investigations · notes
 
 // Settings and maintenance

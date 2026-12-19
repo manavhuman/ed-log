@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { Patient, Visit } from '../../db/types';
-import { deleteVisit, restoreVisit } from '../../db/repo';
+import { ActiveVisitExistsError, deleteVisit, reopenVisit, restoreVisit } from '../../db/repo';
+import { dispositionLine } from '../../lib/record/record';
 import { formatAgeSex, triageLabel } from '../../lib/format';
 import { formatDuration } from '../../lib/time';
 import { copyText } from '../../lib/share';
@@ -11,12 +12,13 @@ import { OverflowMenu } from '../../components/OverflowMenu';
 import { showToast } from '../../components/toast';
 import { ChangeMrSheet } from './ChangeMrSheet';
 import { PreviousVisitsSheet } from './PreviousVisitsSheet';
+import { CloseVisitSheet } from './CloseVisitSheet';
 import styles from './PatientHeader.module.css';
 
 export function PatientHeader({ patient, visit }: { patient: Patient; visit: Visit }) {
   const navigate = useNavigate();
   const now = useNow();
-  const [sheet, setSheet] = useState<'mr' | 'visits' | null>(null);
+  const [sheet, setSheet] = useState<'mr' | 'visits' | 'close' | null>(null);
   const closed = visit.status === 'closed';
   const inEd = formatDuration((closed ? (visit.disposition?.at ?? now) : now) - visit.arrivalAt);
   const allergy = patient.allergies;
@@ -28,6 +30,19 @@ export function PatientHeader({ patient, visit }: { patient: Patient; visit: Vis
       label: 'Undo',
       run: () => void restoreVisit(visit.id, Date.now()).then(() => navigate(`/v/${visit.id}`)),
     });
+  };
+
+  const reopen = async () => {
+    try {
+      await reopenVisit(visit.id, Date.now());
+      showToast('Visit reopened. Check any infusion still marked running.');
+    } catch (e) {
+      showToast(
+        e instanceof ActiveVisitExistsError
+          ? 'This patient already has an active visit'
+          : 'Could not reopen',
+      );
+    }
   };
 
   return (
@@ -54,6 +69,9 @@ export function PatientHeader({ patient, visit }: { patient: Patient; visit: Vis
           items={[
             { label: 'Edit details', onSelect: () => void navigate(`/v/${visit.id}/edit`) },
             { label: 'Change MR No.', onSelect: () => setSheet('mr') },
+            closed
+              ? { label: 'Reopen visit', onSelect: () => void reopen() }
+              : { label: 'Close visit', onSelect: () => setSheet('close') },
             { label: 'Previous visits', onSelect: () => setSheet('visits') },
             { label: 'Delete visit', danger: true, onSelect: () => void remove() },
           ]}
@@ -84,6 +102,15 @@ export function PatientHeader({ patient, visit }: { patient: Patient; visit: Vis
           </button>
         </div>
       )}
+      {closed && visit.disposition && (
+        <div className={styles.banner} role="note">
+          Closed · {dispositionLine(visit.disposition)}
+          <button type="button" onClick={() => void reopen()}>
+            Reopen
+          </button>
+        </div>
+      )}
+      {sheet === 'close' && <CloseVisitSheet visit={visit} onClose={() => setSheet(null)} />}
       {sheet === 'mr' && <ChangeMrSheet patient={patient} onClose={() => setSheet(null)} />}
       {sheet === 'visits' && (
         <PreviousVisitsSheet

@@ -14,7 +14,14 @@ export interface BoardRow {
 export function buildBoard(
   visits: readonly Visit[],
   patients: ReadonlyMap<string, Patient>,
-  opts: { filter: BoardFilter; query: string; sort: BoardSort; now: Ms },
+  opts: {
+    filter: BoardFilter;
+    query: string;
+    sort: BoardSort;
+    now: Ms;
+    /** Diagnosis texts per visit, searched too. */
+    diagnoses?: ReadonlyMap<string, readonly { text: string }[]>;
+  },
 ): BoardRow[] {
   const rows: BoardRow[] = [];
   for (const visit of visits) {
@@ -22,7 +29,8 @@ export function buildBoard(
     const patient = patients.get(visit.patientId);
     if (!patient) continue;
     if (!passesFilter(visit, opts.filter, opts.now)) continue;
-    if (!matchesQuery({ visit, patient }, opts.query)) continue;
+    const dx = opts.diagnoses?.get(visit.id)?.map((d) => d.text) ?? [];
+    if (!matchesQuery({ visit, patient }, opts.query, dx)) continue;
     rows.push({ visit, patient });
   }
   return rows.sort((a, b) => compareRows(a, b, opts.sort));
@@ -41,7 +49,7 @@ function passesFilter(v: Visit, f: BoardFilter, now: Ms): boolean {
   }
 }
 
-/** Matches MR No., name, bed and complaints (diagnoses join in Phase 3), case-insensitively. */
+/** Matches MR No., name, bed, complaints and diagnoses (`extra`), case-insensitively. */
 export function matchesQuery(row: BoardRow, query: string, extra: readonly string[] = []): boolean {
   const q = query.trim().toLowerCase();
   if (q === '') return true;

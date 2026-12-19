@@ -11,18 +11,20 @@ export function BoardRowItem({
   now,
   showName,
   badges,
+  summary,
 }: {
   row: BoardRow;
   now: number;
   showName: boolean;
   badges?: RowBadges;
+  /** Top diagnosis, else first complaint. */
+  summary?: string;
 }) {
   const { visit, patient } = row;
   const closed = visit.status === 'closed';
   const end = closed ? (visit.disposition?.at ?? now) : now;
   const inEd = formatDuration(end - visit.arrivalAt) ?? '–';
   const ageSex = formatAgeSex(visit.age, patient.sex);
-  const summary = visit.complaints[0]?.text;
 
   return (
     <NavLink to={`/v/${visit.id}`} className={styles.row}>
@@ -40,6 +42,13 @@ export function BoardRowItem({
         <span className={styles.summary}>{summary ?? 'No complaint logged'}</span>
         {badges?.due && <Badge tone={badges.due.tone}>{badges.due.label}</Badge>}
         {badges?.news2 && <Badge tone={badges.news2.tone}>{badges.news2.label}</Badge>}
+        {badges?.pending ? (
+          <Badge tone="neutral">
+            <span aria-hidden="true">⏳ </span>
+            {badges.pending}
+            <span className="sr-only"> pending</span>
+          </Badge>
+        ) : null}
         {badges?.infusions.map((t) => (
           <Badge key={t} tone="accent">
             {t}

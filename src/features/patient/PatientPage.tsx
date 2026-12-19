@@ -3,13 +3,15 @@ import { usePatient, useVisit } from '../../db/hooks';
 import { PatientHeader } from './PatientHeader';
 import { SummaryTab } from './SummaryTab';
 import { MonitorTab } from '../monitor/MonitorTab';
+import { RxTab } from '../rx/RxTab';
+import { NotesTab } from '../notes/NotesTab';
 import styles from './PatientPage.module.css';
 
 const TABS = [
   { path: '', label: 'Summary' },
   { path: 'monitor', label: 'Monitor' },
-  { path: 'rx', label: 'Rx', phase: 3 },
-  { path: 'notes', label: 'Notes', phase: 3 },
+  { path: 'rx', label: 'Rx' },
+  { path: 'notes', label: 'Notes' },
   { path: 'sheet', label: 'Sheet', phase: 4 },
 ] as const;
 
@@ -53,6 +55,10 @@ export function PatientPage() {
           </p>
         ) : current.path === 'monitor' ? (
           <MonitorTab patient={patient} visit={visit} />
+        ) : current.path === 'rx' ? (
+          <RxTab visit={visit} />
+        ) : current.path === 'notes' ? (
+          <NotesTab visit={visit} />
         ) : (
           <SummaryTab patient={patient} visit={visit} />
         )}

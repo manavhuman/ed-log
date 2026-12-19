@@ -1,9 +1,17 @@
 import type { Patient, Visit } from '../../db/types';
 import { AnthroCard } from './AnthroCard';
 import { SnapshotCard } from '../monitor/SnapshotCard';
+import { useMonitorData, useRecordData } from '../../db/hooks';
+import { DiagnosisCard } from './DiagnosisCard';
+import { PlanCard } from './PlanCard';
+import { InvestigationsCard } from './InvestigationsCard';
+import { AssessmentCard } from './AssessmentCard';
+import { TriageHintCard } from './TriageHintCard';
 import styles from './cards.module.css';
 
 export function SummaryTab({ patient, visit }: { patient: Patient; visit: Visit }) {
+  const record = useRecordData(visit.id);
+  const monitor = useMonitorData(visit.id);
   const allergy =
     patient.allergies.status === 'known'
       ? patient.allergies.text
@@ -12,7 +20,15 @@ export function SummaryTab({ patient, visit }: { patient: Patient; visit: Visit 
         : 'not recorded';
   return (
     <>
+      <TriageHintCard visit={visit} firstSet={monitor?.vitals[0]} />
       <SnapshotCard patient={patient} visit={visit} />
+      {record && (
+        <>
+          <DiagnosisCard visit={visit} rows={record.diagnoses} />
+          <PlanCard visit={visit} rows={record.planItems} />
+          <InvestigationsCard visit={visit} rows={record.investigations} />
+        </>
+      )}
       <AnthroCard patient={patient} visit={visit} />
       <section className={styles.card} aria-labelledby="arrival-h">
         <h2 id="arrival-h">Arrival</h2>
@@ -54,6 +70,7 @@ export function SummaryTab({ patient, visit }: { patient: Patient; visit: Visit 
           )}
         </dl>
       </section>
+      <AssessmentCard visit={visit} />
     </>
   );
 }

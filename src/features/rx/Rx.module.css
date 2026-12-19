@@ -1,0 +1,113 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.formError {
+  margin: 0;
+  color: var(--red);
+}
+
+.card {
+  border: var(--hairline);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.card h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.combo {
+  position: relative;
+}
+
+.listbox {
+  list-style: none;
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.option {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--tap);
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+}
+
+.option[aria-selected='true'] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.source {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.hour {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hourHead {
+  margin: var(--space-3) 0 var(--space-1);
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.itemText {
+  flex: 1;
+  min-width: 0;
+}
+
+.time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin-right: var(--space-1);
+}
+
+.meta {
+  display: block;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.warning {
+  margin: 0;
+  color: var(--amber);
+}

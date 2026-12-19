@@ -10,6 +10,7 @@ import { MonitorGrid } from './MonitorGrid';
 import { MonitorSettings } from './MonitorSettings';
 import { HourEntriesSheet } from './HourEntriesSheet';
 import { Sparklines } from './Sparklines';
+import { TriageHintCard } from '../patient/TriageHintCard';
 import { news2Context } from './news2Context';
 import styles from './Monitor.module.css';
 
@@ -28,6 +29,7 @@ export function MonitorTab({ patient, visit }: { patient: Patient; visit: Visit 
 
   return (
     <div className={styles.tab}>
+      <TriageHintCard visit={visit} firstSet={view.data.vitals[0]} />
       <Button variant="primary" onClick={() => setEntryOpen(true)}>
         + Hourly entry
       </Button>

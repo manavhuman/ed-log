@@ -7,6 +7,7 @@ import { useNow } from '../../app/useNow';
 import { useSettings } from '../../app/settings';
 import { BoardRowItem } from './BoardRowItem';
 import { rowBadges } from './rowBadges';
+import { boardSummary } from '../../lib/record/record';
 import styles from './BoardPanel.module.css';
 
 const FILTERS: { value: BoardFilter; label: string }[] = [
@@ -26,7 +27,13 @@ export function BoardPanel() {
   const rows = useMemo(
     () =>
       data
-        ? buildBoard(data.visits, data.patients, { filter, query, sort: settings.boardSort, now })
+        ? buildBoard(data.visits, data.patients, {
+            filter,
+            query,
+            sort: settings.boardSort,
+            now,
+            diagnoses: data.diagnoses,
+          })
         : [],
     [data, filter, query, settings.boardSort, now],
   );
@@ -42,7 +49,7 @@ export function BoardPanel() {
         <input
           type="search"
           className={styles.search}
-          placeholder="Search MR No., name, bed"
+          placeholder="Search MR No., name, bed, diagnosis"
           aria-label="Search patients"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -93,6 +100,7 @@ export function BoardPanel() {
               now={now}
               showName={settings.boardShowNames}
               badges={rowBadges(r.visit, r.patient.id, monitor, now)}
+              summary={boardSummary(r.visit, data?.diagnoses.get(r.visit.id) ?? [])}
             />
           </li>
         ))}

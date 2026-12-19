@@ -75,7 +75,10 @@
 
 /* Laptops: board on the left (360 px), patient on the right; each scrolls on its own. */
 @media (min-width: 1024px) {
+  /* flex: none so the fixed height wins over flex-grow (else the panes grow with content and
+     the whole window scrolls the board away). */
   .panes {
+    flex: none;
     height: calc(100dvh - var(--header-h));
   }
 

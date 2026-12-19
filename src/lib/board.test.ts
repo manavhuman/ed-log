@@ -110,4 +110,10 @@ describe('board', () => {
       undefined,
     ]);
   });
+
+  it('search finds a diagnosis', () => {
+    const diagnoses = new Map([[r.visit.id, [{ text: 'Septic shock — ?CAP' }]]]);
+    expect(board(all, { query: 'septic', diagnoses })).toEqual([r.visit.id]);
+    expect(board(all, { query: 'septic' })).toEqual([]);
+  });
 });

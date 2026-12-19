@@ -62,6 +62,18 @@ export type DispositionType =
   | 'Absconded'
   | 'Death'
   | 'Brought dead';
+export const DISPOSITION_TYPES: readonly DispositionType[] = [
+  'Admitted – ward',
+  'Admitted – ICU/HDU',
+  'OT',
+  'Cath lab',
+  'Discharged',
+  'Referred out',
+  'LAMA/DAMA',
+  'Absconded',
+  'Death',
+  'Brought dead',
+];
 
 export interface Complaint {
   text: string;
@@ -167,16 +179,63 @@ export interface InfusionFields {
 }
 export type Infusion = BaseRecord & InfusionFields;
 
+export type TreatmentKind = 'drug' | 'fluid' | 'procedure' | 'other';
+export const TREATMENT_KINDS: readonly TreatmentKind[] = ['drug', 'fluid', 'procedure', 'other'];
+export type TreatmentForm =
+  'Inj' | 'Tab' | 'Cap' | 'Syp' | 'Neb' | 'Inh' | 'Supp' | 'IVF' | 'Blood' | 'Other';
+export const TREATMENT_FORMS: readonly TreatmentForm[] = [
+  'Inj',
+  'Tab',
+  'Cap',
+  'Syp',
+  'Neb',
+  'Inh',
+  'Supp',
+  'IVF',
+  'Blood',
+  'Other',
+];
+export type Route =
+  'IV' | 'IM' | 'SC' | 'PO' | 'SL' | 'PR' | 'Neb' | 'Inh' | 'IO' | 'ET' | 'Topical' | 'Other';
+export const ROUTES: readonly Route[] = [
+  'IV',
+  'IM',
+  'SC',
+  'PO',
+  'SL',
+  'PR',
+  'Neb',
+  'Inh',
+  'IO',
+  'ET',
+  'Topical',
+  'Other',
+];
+export type Freq =
+  'STAT' | 'OD' | 'BD' | 'TDS' | 'QID' | 'HS' | 'SOS' | 'Q4H' | 'Q6H' | 'Q8H' | 'Q12H';
+export const FREQS: readonly Freq[] = [
+  'STAT',
+  'OD',
+  'BD',
+  'TDS',
+  'QID',
+  'HS',
+  'SOS',
+  'Q4H',
+  'Q6H',
+  'Q8H',
+  'Q12H',
+];
+
 export interface TreatmentFields {
   visitId: string;
   at: Ms;
-  kind: 'drug' | 'fluid' | 'procedure' | 'other';
-  form?: 'Inj' | 'Tab' | 'Cap' | 'Syp' | 'Neb' | 'Inh' | 'Supp' | 'IVF' | 'Blood' | 'Other';
+  kind: TreatmentKind;
+  form?: TreatmentForm;
   name: string;
   dose?: string;
-  route?:
-    'IV' | 'IM' | 'SC' | 'PO' | 'SL' | 'PR' | 'Neb' | 'Inh' | 'IO' | 'ET' | 'Topical' | 'Other';
-  freq?: 'STAT' | 'OD' | 'BD' | 'TDS' | 'QID' | 'HS' | 'SOS' | 'Q4H' | 'Q6H' | 'Q8H' | 'Q12H';
+  route?: Route;
+  freq?: Freq;
   volumeMl?: number;
   countsAsIntake?: boolean;
   byMe?: boolean;
@@ -184,37 +243,41 @@ export interface TreatmentFields {
 }
 export type Treatment = BaseRecord & TreatmentFields;
 
+export type DiagnosisStatus = 'provisional' | 'working' | 'final' | 'ruled out';
 export interface DiagnosisFields {
   visitId: string;
   text: string;
-  status: 'provisional' | 'working' | 'final' | 'ruled out';
+  status: DiagnosisStatus;
   order: number;
 }
 export type Diagnosis = BaseRecord & DiagnosisFields;
 
+export type PlanStatus = 'pending' | 'done' | 'cancelled';
 export interface PlanItemFields {
   visitId: string;
   text: string;
-  status: 'pending' | 'done' | 'cancelled';
+  status: PlanStatus;
   doneAt?: Ms;
   order: number;
 }
 export type PlanItem = BaseRecord & PlanItemFields;
 
+export type InvestigationStatus = 'ordered' | 'awaiting' | 'resulted';
 export interface InvestigationFields {
   visitId: string;
   name: string;
-  status: 'ordered' | 'awaiting' | 'resulted';
+  status: InvestigationStatus;
   statusAt: Ms;
   result?: string;
   critical?: boolean;
 }
 export type Investigation = BaseRecord & InvestigationFields;
 
+export type NoteKind = 'note' | 'review' | 'event' | 'adverse';
 export interface NoteFields {
   visitId: string;
   at: Ms;
-  kind: 'note' | 'review' | 'event' | 'adverse';
+  kind: NoteKind;
   text: string;
 }
 export type Note = BaseRecord & NoteFields;

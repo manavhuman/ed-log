@@ -3,19 +3,46 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './schema';
 import { getPatientAnthro, getPatientVisits } from './queries';
 import { normalizeMrNo } from '../lib/mrNo';
-import type { Anthro, Fluid, Infusion, Patient, Setting, Treatment, Visit, Vitals } from './types';
+import type {
+  Anthro,
+  Diagnosis,
+  Fluid,
+  Infusion,
+  Investigation,
+  Note,
+  Patient,
+  PlanItem,
+  QuickPick,
+  QuickPickKind,
+  Setting,
+  Treatment,
+  Visit,
+  Vitals,
+} from './types';
 
 export interface BoardData {
   visits: Visit[];
   patients: Map<string, Patient>;
+  /** Live diagnoses per visit, in list order (board line 2 and search). */
+  diagnoses: Map<string, Diagnosis[]>;
 }
 
 export function useBoardData(): BoardData | undefined {
   return useLiveQuery(async () => {
-    const [visits, patients] = await Promise.all([db.visits.toArray(), db.patients.toArray()]);
+    const [visits, patients, dx] = await Promise.all([
+      db.visits.toArray(),
+      db.patients.toArray(),
+      db.diagnoses.toArray(),
+    ]);
+    const diagnoses = new Map<string, Diagnosis[]>();
+    for (const d of dx.sort((a, b) => a.order - b.order || a.createdAt - b.createdAt)) {
+      if (d.deletedAt !== undefined) continue;
+      diagnoses.set(d.visitId, [...(diagnoses.get(d.visitId) ?? []), d]);
+    }
     return {
       visits: visits.filter((v) => v.deletedAt === undefined),
       patients: new Map(patients.filter((p) => p.deletedAt === undefined).map((p) => [p.id, p])),
+      diagnoses,
     };
   });
 }
@@ -76,7 +103,9 @@ export interface MonitorData {
 
 const live = <T extends { deletedAt?: number }>(rows: T[]) =>
   rows.filter((r) => r.deletedAt === undefined);
-const byAt = <T extends { at: number }>(rows: T[]) => rows.sort((a, b) => a.at - b.at);
+/** Oldest first; entries at the same time keep their entry order (createdAt). */
+const byAt = <T extends { at: number; createdAt: number }>(rows: T[]) =>
+  rows.sort((a, b) => a.at - b.at || a.createdAt - b.createdAt);
 
 /** Everything the Monitor tab and snapshot need for one visit (oldest first). */
 export function useMonitorData(visitId: string | undefined): MonitorData | undefined {
@@ -101,6 +130,8 @@ export interface BoardMonitor {
   vitalsByVisit: Map<string, Vitals[]>;
   infusionsByVisit: Map<string, Infusion[]>;
   weightByPatient: Map<string, number>;
+  planByVisit: Map<string, PlanItem[]>;
+  investigationsByVisit: Map<string, Investigation[]>;
 }
 
 /** Vitals, infusions and latest weights for the given (active) visits — board badges. */
@@ -110,7 +141,7 @@ export function useBoardMonitor(
 ): BoardMonitor | undefined {
   const key = visitIds.join(',') + '|' + patientIds.join(',');
   return useLiveQuery(async (): Promise<BoardMonitor> => {
-    const [vitals, infusions, anthro] = await Promise.all([
+    const [vitals, infusions, anthro, plan, inv] = await Promise.all([
       db.vitals
         .where('visitId')
         .anyOf([...visitIds])
@@ -122,6 +153,14 @@ export function useBoardMonitor(
       db.anthro
         .where('patientId')
         .anyOf([...patientIds])
+        .toArray(),
+      db.planItems
+        .where('visitId')
+        .anyOf([...visitIds])
+        .toArray(),
+      db.investigations
+        .where('visitId')
+        .anyOf([...visitIds])
         .toArray(),
     ]);
     const group = <T extends { visitId: string }>(rows: T[]) => {
@@ -142,6 +181,59 @@ export function useBoardMonitor(
       vitalsByVisit: group(byAt(live(vitals))),
       infusionsByVisit: group(live(infusions)),
       weightByPatient,
+      planByVisit: group(live(plan)),
+      investigationsByVisit: group(live(inv)),
     };
   }, [key]);
+}
+
+// ---------- Clinical record ----------
+
+export interface RecordData {
+  treatments: Treatment[];
+  diagnoses: Diagnosis[];
+  planItems: PlanItem[];
+  investigations: Investigation[];
+  notes: Note[];
+}
+
+/** Rx, diagnoses, plan, investigations and notes for one visit (live rows only). */
+export function useRecordData(visitId: string | undefined): RecordData | undefined {
+  return useLiveQuery(async (): Promise<RecordData> => {
+    const empty = { treatments: [], diagnoses: [], planItems: [], investigations: [], notes: [] };
+    if (!visitId) return empty;
+    const by = (t: 'treatments' | 'diagnoses' | 'planItems' | 'investigations' | 'notes') =>
+      db.table(t).where('visitId').equals(visitId).toArray();
+    const [treatments, diagnoses, planItems, investigations, notes] = (await Promise.all([
+      by('treatments'),
+      by('diagnoses'),
+      by('planItems'),
+      by('investigations'),
+      by('notes'),
+    ])) as [Treatment[], Diagnosis[], PlanItem[], Investigation[], Note[]];
+    const ordered = <T extends { order: number; createdAt: number }>(rows: T[]) =>
+      rows.sort((a, b) => a.order - b.order || a.createdAt - b.createdAt);
+    return {
+      treatments: byAt(live(treatments)),
+      diagnoses: ordered(live(diagnoses)),
+      planItems: ordered(live(planItems)),
+      investigations: live(investigations),
+      notes: byAt(live(notes)),
+    };
+  }, [visitId]);
+}
+
+/** Live quick picks of the given kinds (autocomplete, Frequent chips). */
+export function useQuickPicks(kinds: readonly QuickPickKind[]): QuickPick[] | undefined {
+  const key = kinds.join(',');
+  return useLiveQuery(
+    async () =>
+      live(
+        await db.quickPicks
+          .where('kind')
+          .anyOf([...kinds])
+          .toArray(),
+      ),
+    [key],
+  );
 }

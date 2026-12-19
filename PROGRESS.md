@@ -29,7 +29,8 @@
 - ✅ GitHub Actions workflow: typecheck, lint, test, build, deploy to Pages on push to `main`
 - ✅ `.gitignore` excludes `*.edlog`, `*.csv`
 - ✅ CLAUDE.md (under 60 lines)
-- ⏳ Deployed to https://manavhuman.github.io/ed-log/ — needs Manav's GitHub steps (docs/DEPLOY.md)
+- ✅ Deployed to https://manavhuman.github.io/ed-log/ (Actions run green; live site checked offline in
+  Chromium, Pixel 7 profile: service worker in control, offline reload works, no other origins)
 
 Notes
 

@@ -35,7 +35,9 @@ export function PatientHeader({ patient, visit }: { patient: Patient; visit: Vis
   const reopen = async () => {
     try {
       await reopenVisit(visit.id, Date.now());
-      showToast('Visit reopened. Check any infusion still marked running.');
+      showToast(
+        'Visit reopened. Infusions stopped at close stay stopped — restart in Monitor if needed.',
+      );
     } catch (e) {
       showToast(
         e instanceof ActiveVisitExistsError

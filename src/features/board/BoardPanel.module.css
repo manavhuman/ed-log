@@ -42,7 +42,8 @@
 }
 
 .filter,
-.sort {
+.sort,
+.handover {
   min-height: var(--tap);
   padding: 0 var(--space-3);
   border: 1px solid var(--border);
@@ -62,6 +63,21 @@
   margin-left: auto;
   border-style: dashed;
   color: var(--muted);
+}
+
+.handover {
+  margin-left: auto;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.handover:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.handover + .sort {
+  margin-left: 0;
 }
 
 .list {

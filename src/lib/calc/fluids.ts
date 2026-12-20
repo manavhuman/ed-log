@@ -130,20 +130,35 @@ export function windowHours(w: TimeWindow, capAt: number): number {
   return (Math.min(w.to, capAt) - w.from) / HOUR;
 }
 
+/** `low` = under 0.5 mL/kg/h · `none` = no urine logged in the window. */
+export type UrineFlag = 'low' | 'none';
+
 /**
- * 6-hour urine flag (SPEC §7.2): only after ≥ 6 h in ED; urine over (now − 6 h, now] ÷ weight
- * ÷ 6 < 0.5. Null = can't say (under 6 h, no weight, or no urine logged).
+ * 6-hour urine flag (SPEC §7.2): only after ≥ 6 h in ED. No urine logged over (now − 6 h, now]
+ * → `none` (Manav, 20 Dec 2026; needs no weight). Otherwise urine ÷ weight ÷ 6 < 0.5 → `low`.
+ * Null = no flag (under 6 h, enough urine, or no weight to judge the rate).
  */
 export function sixHourUrineFlag(
   data: IoData,
   arrivalAt: number,
   weightKg: number | null,
-): boolean | null {
+): UrineFlag | null {
   const now = data.capAt;
   if (now - arrivalAt < 6 * HOUR) return null;
   const { urineMl } = ioTotals(data, { from: now - 6 * HOUR, to: now, bounds: '(]' });
+  if (urineMl === null) return 'none';
+  if (urineMl === 0) return 'low'; // logged anuria flags with or without a weight
   const rate = uoMlKgH(urineMl, weightKg, 6);
-  return rate === null ? null : rate < 0.5;
+  return rate !== null && rate < 0.5 ? 'low' : null;
+}
+
+export function urineFlagText(flag: UrineFlag): string {
+  switch (flag) {
+    case 'low':
+      return 'UO < 0.5 mL/kg/h over last 6 h';
+    case 'none':
+      return 'No urine logged in last 6 h';
+  }
 }
 
 /** `+1241` / `-350` / `0` */

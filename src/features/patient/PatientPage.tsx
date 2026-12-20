@@ -5,14 +5,17 @@ import { SummaryTab } from './SummaryTab';
 import { MonitorTab } from '../monitor/MonitorTab';
 import { RxTab } from '../rx/RxTab';
 import { NotesTab } from '../notes/NotesTab';
+import { LabsTab } from '../labs/LabsTab';
+import { SheetTab } from '../sheet/SheetTab';
 import styles from './PatientPage.module.css';
 
 const TABS = [
   { path: '', label: 'Summary' },
   { path: 'monitor', label: 'Monitor' },
+  { path: 'labs', label: 'Labs' },
   { path: 'rx', label: 'Rx' },
   { path: 'notes', label: 'Notes' },
-  { path: 'sheet', label: 'Sheet', phase: 4 },
+  { path: 'sheet', label: 'Sheet' },
 ] as const;
 
 export function PatientPage() {
@@ -49,12 +52,12 @@ export function PatientPage() {
         </nav>
       </div>
       <div className={styles.content}>
-        {'phase' in current ? (
-          <p className="muted">
-            {current.label} arrives in Phase {current.phase}.
-          </p>
-        ) : current.path === 'monitor' ? (
+        {current.path === 'monitor' ? (
           <MonitorTab patient={patient} visit={visit} />
+        ) : current.path === 'labs' ? (
+          <LabsTab patient={patient} visit={visit} />
+        ) : current.path === 'sheet' ? (
+          <SheetTab visit={visit} />
         ) : current.path === 'rx' ? (
           <RxTab visit={visit} />
         ) : current.path === 'notes' ? (

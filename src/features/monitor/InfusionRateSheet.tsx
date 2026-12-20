@@ -10,7 +10,7 @@ import { showToast } from '../../components/toast';
 import { rateAt } from '../../lib/calc/infusion';
 import { parseDecimal } from '../../lib/validate';
 import { formatHHMM, fromDateTimeLocalValue, MINUTE, toDateTimeLocalValue } from '../../lib/time';
-import { doseText, infusionTitle } from './infusionText';
+import { doseText, infusionTitle } from '../../lib/monitor/infusionText';
 import { rateError } from './InfusionStartSheet';
 import styles from './HourlySheet.module.css';
 

@@ -14,7 +14,8 @@ src/
     monitor/    MonitorTab · HourlyEntrySheet · FluidStrip · InfusionsPanel · MonitorGrid · Sparklines
     rx/         RxTab · QuickAdd · TreatmentForm · FrequentChips
     notes/      NotesTab
-    sheet/      SheetTab · SheetOptions · SheetPreview · ShareButtons
+    sheet/      SheetTab · SheetOptions · SheetPreview · ShareBar
+    labs/       LabsTab · LabTable · LabEntrySheet
     settings/   SettingsPage + sections (Profile, Clinical, CaseSheet, QuickLists, Security, Data,
                 Demo, Install, About) · TrashPage · HistoryView
     lock/       LockScreen · PinSetup · BackgroundBlur
@@ -23,7 +24,9 @@ src/
   db/           schema.ts · types.ts · repo.ts · hooks.ts · merge.ts · demo.ts · seed.ts
   lib/
     calc/       vitals.ts · news2.ts · anthropometry.ts · fluids.ts · infusion.ts · units.ts
-    casesheet/  model.ts · whatsapp.ts · printHtml.ts · brief.ts · handover.ts · escape.ts
+    casesheet/  model.ts · context.ts · header.ts · clinical.ts · monitoring.ts · brief.ts
+                (brief + handover) · serialize.ts (WhatsApp, print, preview parser) · window.ts
+    labs/       catalog.ts (panels, units, ranges) · labs.ts (format, flags, AG, P/F, text)
     crypto/     pin.ts · backup.ts
     time.ts · share.ts · mrNo.ts · validate.ts · csv.ts
   styles/       tokens.css · base.css · print.css
@@ -76,6 +79,12 @@ addInvestigation({ visitId, name, at? }, now) · setInvestigationStatus(id, { st
 addNote({ visitId, at, kind, text }, now) · updateNote(id, patch, now)
 closeVisit(visitId, { type, to?, at, note? }, now) · reopenVisit(visitId, now)
 // (Phase 3) addTreatment · quick-pick use counts · diagnoses · plan · investigations · notes
+
+// Labs (Phase 4): results the matching investigation; resultText from labResultText()
+addLabResult({ visitId, at, panel, values, critical?, resultText }, now)
+updateLabResult(id, { at, values, critical?, resultText }, now)
+deleteLabResult(id, now) · restoreLabResult(id, now)   // investigation goes back / comes back
+closeVisit(...) → { visit, stoppedInfusionIds } · reopenVisit(id, now, restartInfusionIds?)
 
 // Settings and maintenance
 setSetting(key, value)

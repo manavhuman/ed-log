@@ -3,7 +3,7 @@ import type { Infusion } from '../../db/types';
 import { Button } from '../../components/Button';
 import { rateAt, sortedRates, startedAt } from '../../lib/calc/infusion';
 import { formatHHMM } from '../../lib/time';
-import { doseText, infusionTitle } from './infusionText';
+import { doseText, infusionTitle } from '../../lib/monitor/infusionText';
 import { InfusionStartSheet } from './InfusionStartSheet';
 import { InfusionRateSheet } from './InfusionRateSheet';
 import { InfusionHistorySheet } from './InfusionHistorySheet';

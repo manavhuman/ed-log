@@ -41,6 +41,12 @@
 5. When consciousness comes from GCS (ACVPU blank), show "(from GCS)". (§7.1)
 6. MR No.: six digits at Manav's hospital. Numeric keypad by default with an "ABC" toggle; soft warning (saving allowed) when it isn't six digits, except `TMP-` and `DEMO-` IDs. (§10)
 
+### 0.4 Decisions by Manav (20 Dec 2026) — applied in the sections noted
+1. CBG-only or pain-only entries do not reset the vitals-due badge: a full vitals set is needed. (§6.2, unchanged behaviour)
+2. 6-hour urine flag: after ≥ 6 h in ED, no urine logged over `(now − 6 h, now]` → amber `No urine logged in last 6 h` (needs no weight). (§7.2)
+3. Closing a visit stops every running infusion at the disposition time. Undo of the close restarts them; a later Reopen keeps them stopped (restart in Monitor). (§5.3)
+4. New **Labs** tab with numeric results, trends, ↑/↓ against editable adult reference ranges, built inside Phase 4. (§5.3 Labs, §8.2 Labs trend, §4 `labs` table — Dexie version 2, §12 lab ranges)
+
 ---
 
 ## 1. What we're building
@@ -237,7 +243,7 @@ Rules:
 
 ### 5.3 Patient screen
 - Sticky header: MR No. (tap to copy) · name · age/sex · bed · triage dot · time in ED · MLC badge · allergy badge (red when allergies are known). Overflow menu: Edit details, Change MR No., Close visit (disposition), Reopen, Delete visit (to Trash), Previous visits.
-- Tabs: **Summary · Monitor · Rx · Notes · Sheet**.
+- Tabs: **Summary · Monitor · Labs · Rx · Notes · Sheet** (Labs added, §0.4 #4).
 
 **Summary**
 - Weight/height card: latest weight and height with method and time; BMI, PBW, tidal volume 6–8 mL/kg PBW, BSA (§7); "+ Log" opens a small form; history list underneath.
@@ -256,6 +262,12 @@ Rules:
 - "Frequent" row: one-tap chips for my most-used entries (learned; I can pin or remove them in Settings).
 - List grouped by hour, newest first, each with "Repeat" (log the same again now) and edit.
 - Infusions are managed in Monitor, not here.
+
+**Labs** (§0.4 #4) — numeric results for CBC, RFT, Electrolytes, ABG, VBG, LFT, PT/INR, aPTT, Serum Mg and Lactate.
+- Choose a panel → time + one field per analyte (unit, reference range, live ↑/↓) → Save. Saving results the oldest ordered/awaiting investigation with that name, or adds a resulted one; its result text is built from the values (`Hb 9.8 ↓, TLC 18,400 ↑, Plt 1.9 L`, Appendix A style). Edit and delete (Undo) follow through to the investigation.
+- One table per panel: analytes down, result times across (oldest left), ↑/↓ outside the range. Calculated per entry: anion gap `Na − (Cl + HCO3)` (↑ above 12, ↓ below 8; no albumin correction) and P/F `pO2 ÷ FiO2`.
+- Units: Hb g/dL · TLC /µL (Indian grouping `18,400`) · Plt lakh/µL (`1.9 L`) · Hct % · urea, Cr, bilirubin, Mg mg/dL · Na, K, Cl mEq/L · AST/ALT/ALP U/L · albumin g/dL · pCO2, pO2 mmHg · HCO3, BE, lactate, iCa mmol/L · PT, aPTT s. Typo guards refuse impossible values (e.g. Plt > 20 lakh).
+- Reference ranges: common adult defaults (sex-specific for Hb, Hct, Cr; the wider range when sex is unknown), editable in Settings → Lab reference ranges.
 
 **Notes** — quick add of a note, review ("Review: Cardiology — plan CAG"), event, or adverse event (shown with ⚠️). Chronological list.
 
@@ -345,7 +357,7 @@ Weight used by mL/kg/h and dose calculations = the most recent weight logged for
   - rolling windows ("last 1 h", "last 6 h"): `(now − N h, now]`, never starting before arrival.
 - **Fluid day** = `[D at fluidDayStart, D+1 at fluidDayStart)` in local time; default start 08:00. Exception: an **output** entry stamped exactly at the boundary belongs to the day that is ending (it is the last hour's measurement).
 - **UO mL/kg/h** over a window = urine in the window ÷ weight ÷ window hours. Needs a weight ("add weight to see mL/kg/h"). If there is no urine entry in the window, show "no UO logged" — never 0.
-- **6-hour urine flag** (only when the patient has been in ED ≥ 6 h): urine over `(now − 6 h, now]` ÷ weight ÷ 6 < 0.5 → amber `UO < 0.5 mL/kg/h over last 6 h`.
+- **6-hour urine flag** (only when the patient has been in ED ≥ 6 h): urine over `(now − 6 h, now]` ÷ weight ÷ 6 < 0.5 → amber `UO < 0.5 mL/kg/h over last 6 h`. No urine logged in that window → amber `No urine logged in last 6 h` (no weight needed; §0.4 #2).
 - For closed visits, every calculation stops at the disposition time.
 
 ### 7.3 Infusion dose
@@ -395,6 +407,7 @@ Also test every NEWS2 band boundary (e.g. HR 40/41/50/51/90/91/110/111/130/131; 
 - `*O/E (HH:MM):*` = the first vitals set of the visit, on two lines (`HR · BP (MAP) · RR`, then `SpO2 % + O2 · T · CBG · GCS`). Then `GC {fair|poor|critical}` · PICCLE summary (all absent → `No pallor, icterus, cyanosis, clubbing, LAP, oedema`; some present → `Pallor +, icterus +; no cyanosis, clubbing, LAP, oedema`; not-examined items are left out). Then system lines as `- CVS: …`. Then `NEWS2 {score} ({band})` for that set.
 - `*Diagnosis:*` numbered by order: `1. {text} ({status})` — no status for final; ruled out prints as `~{text}~ ruled out`.
 - `*Investigations:*` resulted first, by result time: `✅ {name} {HH:MM}: {result}`; then pending: `⏳ {name} — ordered {HH:MM}` or `⏳ {name} — awaiting result (since {HH:MM})`. Critical results get ` ⚠️`.
+- `*Labs trend:*` (after Investigations; §0.4 #4) one line per analyte with 2 or more values in the range: `Lactate 4.8 → 2.9 (09:00–13:30)` — sampling rule as Monitoring.
 - `*Treatment given:*` one `- ` line each, by time (ties keep entry order):
   - drug: `{HH:MM} {Inj.|Tab.|Cap.|Syp.|Neb.|Inh.|Supp.} {name} {dose} {route} {freq}` (missing parts skipped);
   - fluid: `{HH:MM} IVF {name} {volume} mL {note}`; blood: `{HH:MM} {name} {volume} mL`;
@@ -481,6 +494,7 @@ Also test every NEWS2 band boundary (e.g. HR 40/41/50/51/90/91/110/111/130/131; 
 | Auto-delete closed visits | off |
 | Theme | system |
 | Text size | 100% (90–130%) |
+| Lab reference ranges | adult defaults (§5.3 Labs); empty = default |
 
 ## 13. Seed lists and demo data
 

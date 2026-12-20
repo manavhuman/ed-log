@@ -1,7 +1,13 @@
 // Live reads for components (useLiveQuery). Soft-deleted rows are left out unless stated.
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './schema';
-import { getPatientAnthro, getPatientVisits } from './queries';
+import {
+  getActiveSheetData,
+  getCaseSheetData,
+  getPatientAnthro,
+  getPatientVisits,
+} from './queries';
+import type { CaseSheetData } from '../lib/casesheet/types';
 import { normalizeMrNo } from '../lib/mrNo';
 import type {
   Anthro,
@@ -9,6 +15,7 @@ import type {
   Fluid,
   Infusion,
   Investigation,
+  Lab,
   Note,
   Patient,
   PlanItem,
@@ -236,4 +243,24 @@ export function useQuickPicks(kinds: readonly QuickPickKind[]): QuickPick[] | un
       ),
     [key],
   );
+}
+
+// ---------- Case sheet and labs ----------
+
+/** Case sheet data for a visit; null = not found; undefined = loading. */
+export function useCaseSheetData(visitId: string | undefined): CaseSheetData | null | undefined {
+  return useLiveQuery(async () => (visitId ? getCaseSheetData(visitId) : null), [visitId]);
+}
+
+/** Every active visit's case sheet data (handover), unordered. */
+export function useActiveSheetData(): CaseSheetData[] | undefined {
+  return useLiveQuery(getActiveSheetData, []);
+}
+
+/** A visit's live lab entries, oldest first. */
+export function useLabs(visitId: string | undefined): Lab[] | undefined {
+  return useLiveQuery(async () => {
+    if (!visitId) return [];
+    return byAt(live(await db.labs.where('visitId').equals(visitId).toArray()));
+  }, [visitId]);
 }

@@ -9,6 +9,7 @@ import {
   rollingWindow,
   sinceArrivalWindow,
   sixHourUrineFlag,
+  urineFlagText,
   uoMlKgH,
   windowHours,
   type IoData,
@@ -106,8 +107,18 @@ describe('6-hour urine flag', () => {
   it('flags < 0.5 mL/kg/h over the last 6 h', () => {
     const later = { ...data, capAt: demo.t(15) };
     // (09:00, 15:00]: 20+35+45+50+60 = 210 → 210/72/6 = 0.49
-    expect(sixHourUrineFlag(later, demo.ARRIVAL, demo.WEIGHT)).toBe(true);
-    expect(sixHourUrineFlag(later, demo.ARRIVAL, 60)).toBe(false); // 0.58
+    expect(sixHourUrineFlag(later, demo.ARRIVAL, demo.WEIGHT)).toBe('low');
+    expect(sixHourUrineFlag(later, demo.ARRIVAL, 60)).toBeNull(); // 0.58
     expect(sixHourUrineFlag(later, demo.ARRIVAL, null)).toBeNull();
+    // No urine at all in the last 6 h → "none", even without a weight.
+    const dry = { ...later, fluids: later.fluids.filter((f) => f.dir !== 'out') };
+    expect(sixHourUrineFlag(dry, demo.ARRIVAL, null)).toBe('none');
+    // Urine logged as 0 mL (anuria) → "low", even without a weight.
+    const anuric = {
+      ...later,
+      fluids: later.fluids.map((f) => (f.dir === 'out' ? { ...f, volumeMl: 0 } : f)),
+    };
+    expect(sixHourUrineFlag(anuric, demo.ARRIVAL, null)).toBe('low');
+    expect(urineFlagText('none')).toBe('No urine logged in last 6 h');
   });
 });

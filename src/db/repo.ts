@@ -4,6 +4,8 @@ import type { Table } from 'dexie';
 import { db } from './schema';
 import { checkMrNo, isTempMrNo, nextTempMrNo, tempMrPrefix } from '../lib/mrNo';
 import { DAY } from '../lib/time';
+import { panelForInvestigation } from '../lib/labs/catalog';
+import { checkLabValue, cleanValues } from '../lib/labs/labs';
 import {
   PICCLE_SIGNS,
   RECORD_TABLES,
@@ -14,6 +16,8 @@ import {
   type FluidFields,
   type Investigation,
   type InvestigationStatus,
+  type Lab,
+  type LabFields,
   type Note,
   type NoteKind,
   type PlanItem,
@@ -760,14 +764,185 @@ export function updateNote(
   });
 }
 
+// ---------- Labs (numeric results; Manav 20 Dec 2026) ----------
+
+export interface LabInput {
+  visitId: string;
+  at: Ms;
+  panel: LabFields['panel'];
+  values: LabFields['values'];
+  critical?: boolean;
+  note?: string;
+  /** Built by `labResultText` with the current ranges; becomes the investigation's result. */
+  resultText: string;
+  isDemo?: boolean;
+}
+
+function checkLab(input: Pick<LabInput, 'panel' | 'values' | 'resultText'>) {
+  const values = cleanValues(input.panel, input.values);
+  const keys = Object.keys(values) as (keyof typeof values)[];
+  if (keys.length === 0) throw new ValidationError('Enter at least one value');
+  for (const k of keys) {
+    const msg = checkLabValue(k, values[k]!);
+    if (msg) throw new ValidationError(msg);
+  }
+  return { values, resultText: required(input.resultText, 'result') };
+}
+
+/**
+ * Saves a lab entry and results its investigation: the oldest ordered/awaiting investigation
+ * with the panel's name, else a new resulted one (learned as a quick pick).
+ */
+export function addLabResult(input: LabInput, now: Ms): Promise<Lab> {
+  return attempt(() => {
+    const { values, resultText } = checkLab(input);
+    return db.transaction('rw', [db.labs, db.investigations, db.quickPicks, db.audit], async () => {
+      const open = (await db.investigations.where('visitId').equals(input.visitId).toArray())
+        .filter(
+          (i) =>
+            i.deletedAt === undefined &&
+            i.status !== 'resulted' &&
+            panelForInvestigation(i.name) === input.panel,
+        )
+        .sort((a, b) => a.statusAt - b.statusAt || a.createdAt - b.createdAt)[0];
+      const resulted = {
+        status: 'resulted' as const,
+        statusAt: input.at,
+        result: resultText,
+        critical: input.critical ? true : undefined,
+      };
+      let investigationId: string;
+      let prevInvestigation: LabFields['prevInvestigation'];
+      if (open) {
+        prevInvestigation = withoutUndefined({
+          status: open.status,
+          statusAt: open.statusAt,
+          result: open.result,
+          critical: open.critical,
+        });
+        await updateRowTx('investigations', open.id, resulted, now);
+        investigationId = open.id;
+      } else {
+        const row = await insertRow(
+          'investigations',
+          { visitId: input.visitId, name: input.panel, ...resulted, isDemo: input.isDemo },
+          now,
+        );
+        await learnPickTx('investigation', input.panel, undefined, now);
+        investigationId = row.id;
+      }
+      return insertRow(
+        'labs',
+        {
+          visitId: input.visitId,
+          at: input.at,
+          panel: input.panel,
+          values,
+          critical: input.critical ? true : undefined,
+          note: input.note?.trim() || undefined,
+          investigationId,
+          resultText,
+          prevInvestigation,
+          isDemo: input.isDemo,
+        },
+        now,
+      );
+    });
+  });
+}
+
+/** Edits an entry; its investigation's result, time and critical flag follow. */
+export function updateLabResult(
+  id: string,
+  patch: Pick<LabInput, 'at' | 'values' | 'critical' | 'note' | 'resultText'>,
+  now: Ms,
+): Promise<Lab> {
+  return attempt(() =>
+    db.transaction('rw', db.labs, db.investigations, db.audit, async () => {
+      const lab = await db.labs.get(id);
+      if (!lab) throw new NotFoundError('labs', id);
+      const { values, resultText } = checkLab({ ...patch, panel: lab.panel });
+      const critical = patch.critical ? true : undefined;
+      await updateRowTx(
+        'investigations',
+        lab.investigationId,
+        { status: 'resulted', statusAt: patch.at, result: resultText, critical },
+        now,
+      );
+      return updateRowTx(
+        'labs',
+        id,
+        { at: patch.at, values, critical, note: patch.note?.trim() || undefined, resultText },
+        now,
+      );
+    }),
+  );
+}
+
+/** To Trash; the investigation goes back to how it was (or to Trash if the entry made it). */
+export function deleteLabResult(id: string, now: Ms): Promise<Lab> {
+  return db.transaction('rw', db.labs, db.investigations, db.audit, async () => {
+    const lab = await db.labs.get(id);
+    if (!lab) throw new NotFoundError('labs', id);
+    const prev = lab.prevInvestigation;
+    if (prev) {
+      await updateRowTx(
+        'investigations',
+        lab.investigationId,
+        {
+          status: prev.status,
+          statusAt: prev.statusAt,
+          result: prev.result,
+          critical: prev.critical,
+        },
+        now,
+      );
+    } else {
+      await updateRowTx('investigations', lab.investigationId, { deletedAt: now }, now);
+    }
+    return updateRowTx('labs', id, { deletedAt: now }, now);
+  });
+}
+
+/** Undo of deleteLabResult. */
+export function restoreLabResult(id: string, now: Ms): Promise<Lab> {
+  return db.transaction('rw', db.labs, db.investigations, db.audit, async () => {
+    const lab = await db.labs.get(id);
+    if (!lab) throw new NotFoundError('labs', id);
+    const inv = await db.investigations.get(lab.investigationId);
+    // Only bring back an investigation that this entry's delete trashed (same time).
+    if (inv?.deletedAt !== undefined && inv.deletedAt !== lab.deletedAt) {
+      return updateRowTx('labs', id, { deletedAt: undefined }, now);
+    }
+    await updateRowTx(
+      'investigations',
+      lab.investigationId,
+      {
+        deletedAt: undefined,
+        status: 'resulted',
+        statusAt: lab.at,
+        result: lab.resultText,
+        critical: lab.critical,
+      },
+      now,
+    );
+    return updateRowTx('labs', id, { deletedAt: undefined }, now);
+  });
+}
+
 // ---------- Close and reopen (SPEC §5.3) ----------
 
+/**
+ * Closes a visit. Every infusion still running is stopped at the disposition time (Manav,
+ * 20 Dec 2026), so a later reopen doesn't count volume for the closed period. Returns the
+ * stopped infusion ids so Undo can restart them.
+ */
 export function closeVisit(
   visitId: string,
   disposition: NonNullable<Visit['disposition']>,
   now: Ms,
-): Promise<Visit> {
-  return db.transaction('rw', db.visits, db.audit, async () => {
+): Promise<{ visit: Visit; stoppedInfusionIds: string[] }> {
+  return db.transaction('rw', db.visits, db.infusions, db.audit, async () => {
     const visit = await db.visits.get(visitId);
     if (!visit) throw new NotFoundError('visits', visitId);
     if (disposition.at < visit.arrivalAt)
@@ -777,13 +952,30 @@ export function closeVisit(
       to: disposition.to?.trim() || undefined,
       note: disposition.note?.trim() || undefined,
     });
-    return updateRowTx('visits', visitId, { status: 'closed', disposition: d }, now);
+    const stoppedInfusionIds: string[] = [];
+    const infusions = await db.infusions.where('visitId').equals(visitId).toArray();
+    for (const inf of infusions) {
+      if (inf.deletedAt !== undefined || inf.stoppedAt !== undefined) continue;
+      const last = inf.rateLog.reduce((m, r) => Math.max(m, r.at), -Infinity);
+      // Started after the disposition time (logged late): stop just after its last rate.
+      await updateRowTx('infusions', inf.id, { stoppedAt: Math.max(d.at, last + 1) }, now);
+      stoppedInfusionIds.push(inf.id);
+    }
+    const updated = await updateRowTx('visits', visitId, { status: 'closed', disposition: d }, now);
+    return { visit: updated, stoppedInfusionIds };
   });
 }
 
-/** Back to active; the disposition is kept only in History. One active visit per patient. */
-export function reopenVisit(visitId: string, now: Ms): Promise<Visit> {
-  return db.transaction('rw', db.visits, db.audit, async () => {
+/**
+ * Back to active; the disposition is kept only in History. One active visit per patient.
+ * `restartInfusionIds` (Undo of a close) clears the stop that closing set.
+ */
+export function reopenVisit(
+  visitId: string,
+  now: Ms,
+  restartInfusionIds: readonly string[] = [],
+): Promise<Visit> {
+  return db.transaction('rw', db.visits, db.infusions, db.audit, async () => {
     const visit = await db.visits.get(visitId);
     if (!visit) throw new NotFoundError('visits', visitId);
     const others = await db.visits.where('patientId').equals(visit.patientId).toArray();
@@ -791,6 +983,12 @@ export function reopenVisit(visitId: string, now: Ms): Promise<Visit> {
       (v) => v.id !== visitId && v.status === 'active' && v.deletedAt === undefined,
     );
     if (active) throw new ActiveVisitExistsError(active.id);
+    for (const id of restartInfusionIds) {
+      const inf = await db.infusions.get(id);
+      if (inf && inf.deletedAt === undefined && inf.stoppedAt !== undefined) {
+        await updateRowTx('infusions', id, { stoppedAt: undefined }, now);
+      }
+    }
     return updateRowTx('visits', visitId, { status: 'active', disposition: undefined }, now);
   });
 }

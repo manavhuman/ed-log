@@ -187,16 +187,62 @@ Notes
 - Entries at the same minute keep entry order by `createdAt` (the Phase 5 demo generator must
   give same-minute rows increasing `now`).
 - A closed visit: Rx logged after the disposition time warns "not counted in I/O"; the close
-  sheet warns when entries exist after the chosen time; reopening reminds to check infusions
-  still marked running (they then count through the closed period — flagged to Manav).
+  sheet warns when entries exist after the chosen time. (Phase 4: closing now stops running
+  infusions — Manav's decision, SPEC §0.4 #3.)
 - Spec review (subagent) findings fixed: same-minute order, "To" carried across dispositions,
   investigation result time, triage hint also on Monitor, blood line without note, volume on
   drugs, > 24 h before arrival now a warning, note kind resets, double-Enter guards, keyboard
   after long-press, screen-reader label on investigation rows.
 
-## Phase 4 — Case sheet and sharing
+## Phase 4 — Case sheet and sharing (+ Labs, SPEC §0.4)
 
-⏳ not started
+- ✅ `buildCaseSheetModel` (pure, `src/lib/casesheet/`) → `toWhatsApp` and `toPrintHtml`;
+  snapshot = Appendix A character for character (read from SPEC.md in the test), table style =
+  Appendix A2 (29 characters wide), handover patient block = Appendix B
+- ✅ All §8.2 blocks: header, Wt/Ht + BMI/PBW/Vt, C/O, K/C/O, Allergies (always), history,
+  O/E (first set, exam, PICCLE, systems, NEWS2), Diagnosis (ruled out struck), Investigations,
+  Treatment (drugs, fluids, procedures, infusions with rate changes, manual IV/blood intake),
+  O2, Monitoring (trend with the sampling rule, or table), I/O with UO lines, the 6-hour flag
+  and one line per fluid day, Events, Plan, Disposition, signature
+- ✅ Options: range (whole visit · each calendar day when the visit spans 2+ · last 24 h),
+  Full / Brief, include name, mask MR No. (`…` + last 4), status emoji (`[done]`
+  `[pending]` `!`), table style, initial assessment, notes; defaults from Settings
+- ✅ Typed text escaped (`*` `_` `~` backtick → look-alikes)
+- ✅ Sheet tab: live preview with WhatsApp formatting, character count, Copy (clipboard,
+  textarea fallback, "Copied ✓"), Share (only when `navigator.share` exists), WhatsApp link
+  (hidden over ~6,000 characters with "Too long for a link — use Copy or Share"), Print / PDF
+  (A4, 11 pt, black on white, full hourly table)
+- ✅ Brief format (§8.3) and Board → Handover (active patients in board order, Appendix B)
+- ✅ Labs tab (§0.4 #4): 10 panels, live ↑/↓, AG and P/F, results the matching
+  investigation, edit/delete with Undo; tables per panel; `*Labs trend:*` in the sheet;
+  Settings → Lab reference ranges; Dexie version 2 (`labs` table) with a migration test
+- ✅ Manav's 20 Dec decisions: "No urine logged in last 6 h" flag; closing a visit stops
+  running infusions (Undo restarts them)
+- ✅ Fixes: board badge line wraps (it widened the whole page on phones); six tabs fit 360 px
+- ✅ Tests: model blocks and options, escaping, sampling, PICCLE, preview parser, print HTML,
+  lab formatting/ranges/flags/AG/P-F, lab repo linking and undo, migration, screen flows
+  (Sheet copy/brief/table, Labs entry)
+- ⏳ Demo data UI (Settings → Load demo data) — Phase 5; `src/db/demo.ts` builds DEMO-001 now
+- ⏳ Settings fields for name / designation / hospital line — Phase 5 (sheet says "Add your
+  name in Settings to sign the sheet")
+
+Notes
+
+- Range "a calendar day" uses midnight-to-midnight; I/O for that day covers the day within the
+  visit. Pending investigations and pending plan items always show, whatever the range.
+- Brief / handover "Now" uses the latest set; NEWS2 shows the last complete score with its
+  time when the latest set is incomplete (§0.3 #2). The 6-hour urine flag also appears there.
+- Lab result text is written when saved; changing a range later doesn't rewrite old text.
+- Lab ranges are common adult defaults — Manav to check them against his hospital lab.
+- Spec review (subagent) findings fixed: table time column stays HH:MM (≤ 32 wide on multi-day
+  visits); "last 24 h" on a closed visit counts back from the disposition time; GCS follows §7
+  (`13 (E3V4M6)`); urine logged as 0 mL flags without a weight; lab ↑/↓ judged on the shown
+  (rounded) value; lab-delete Undo no longer revives an investigation deleted separately;
+  "known" allergy with no text prints "known (not specified)"; brief says "No UO logged in
+  last 1 h"; Settings labels male bounds "(M)" and ignores a corrupt `labRanges`.
+- Open for Manav: ABG and VBG share HCO3/lactate/electrolyte keys (VBG HCO3 flagged against
+  arterial 22–26; trends mix both); an investigation is linked only when its name matches the
+  panel (e.g. "Sr electrolytes" won't link); AG has no albumin correction.
 
 ## Phase 5 — Safety and data
 

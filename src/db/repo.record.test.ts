@@ -14,7 +14,9 @@ import {
   setInvestigationStatus,
   setPlanStatus,
   softDeleteRecord,
+  startInfusion,
   startVisit,
+  stopInfusion,
   updateTreatment,
   ValidationError,
 } from './repo';
@@ -154,7 +156,7 @@ describe('diagnosis, plan, investigations, notes', () => {
 describe('close and reopen', () => {
   it('closes with a disposition and reopens; audit keeps the old one', async () => {
     const v = await visit();
-    const closed = await closeVisit(
+    const { visit: closed } = await closeVisit(
       v.id,
       { type: 'Admitted – ICU/HDU', to: ' MICU ', at: NOW + HOUR, note: '' },
       NOW + HOUR,
@@ -166,6 +168,31 @@ describe('close and reopen', () => {
     expect(open.disposition).toBeUndefined();
     const audits = await db.audit.where('[table+recordId]').equals(['visits', v.id]).toArray();
     expect(audits.at(-1)?.before).toMatchObject({ status: 'closed' });
+  });
+
+  it('stops running infusions at the disposition time; Undo restarts them', async () => {
+    const v = await visit();
+    const running = await startInfusion(
+      { visitId: v.id, label: 'Noradrenaline', rateMlH: 6, at: NOW - 30 * 60_000 },
+      NOW,
+    );
+    const stopped = await startInfusion(
+      { visitId: v.id, label: 'RL', rateMlH: 100, at: NOW - 50 * 60_000 },
+      NOW,
+    );
+    await stopInfusion(stopped.id, NOW - 10 * 60_000, NOW);
+    const { stoppedInfusionIds } = await closeVisit(
+      v.id,
+      { type: 'Discharged', at: NOW + HOUR },
+      NOW + HOUR,
+    );
+    expect(stoppedInfusionIds).toEqual([running.id]);
+    expect((await db.infusions.get(running.id))?.stoppedAt).toBe(NOW + HOUR);
+    expect((await db.infusions.get(stopped.id))?.stoppedAt).toBe(NOW - 10 * 60_000);
+    // A plain reopen keeps them stopped; Undo (with the ids) restarts.
+    await reopenVisit(v.id, NOW + 2 * HOUR, stoppedInfusionIds);
+    expect((await db.infusions.get(running.id))?.stoppedAt).toBeUndefined();
+    expect((await db.infusions.get(stopped.id))?.stoppedAt).toBe(NOW - 10 * 60_000);
   });
 
   it('rejects a disposition before arrival, and a reopen when another visit is active', async () => {

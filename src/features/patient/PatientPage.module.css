@@ -39,6 +39,14 @@
   border-bottom: 2px solid transparent;
 }
 
+/* Six tabs must fit a 360 px phone without scrolling. */
+@media (max-width: 480px) {
+  .tab {
+    padding: 0 6px;
+    font-size: 0.9375rem;
+  }
+}
+
 .tab:global(.active) {
   color: var(--text);
   font-weight: 600;

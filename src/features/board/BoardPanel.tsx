@@ -6,6 +6,7 @@ import { buildBoard, type BoardFilter } from '../../lib/board';
 import { useNow } from '../../app/useNow';
 import { useSettings } from '../../app/settings';
 import { BoardRowItem } from './BoardRowItem';
+import { HandoverSheet } from './HandoverSheet';
 import { rowBadges } from './rowBadges';
 import { boardSummary } from '../../lib/record/record';
 import styles from './BoardPanel.module.css';
@@ -23,6 +24,7 @@ export function BoardPanel() {
   const now = useNow();
   const [filter, setFilter] = useState<BoardFilter>('active');
   const [query, setQuery] = useState('');
+  const [handover, setHandover] = useState(false);
 
   const rows = useMemo(
     () =>
@@ -72,6 +74,14 @@ export function BoardPanel() {
         ))}
         <button
           type="button"
+          className={styles.handover}
+          onClick={() => setHandover(true)}
+          disabled={active.length === 0}
+        >
+          Handover
+        </button>
+        <button
+          type="button"
           className={styles.sort}
           onClick={() =>
             void setSetting('boardSort', settings.boardSort === 'triage' ? 'bed' : 'triage')
@@ -105,6 +115,8 @@ export function BoardPanel() {
           </li>
         ))}
       </ul>
+
+      {handover && <HandoverSheet onClose={() => setHandover(false)} />}
 
       <Link to="/new" className={styles.fab} aria-label="New patient">
         <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">

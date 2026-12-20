@@ -273,6 +273,63 @@ export interface InvestigationFields {
 }
 export type Investigation = BaseRecord & InvestigationFields;
 
+/** Lab panels with numeric entry (Labs tab). The name matches the investigation it results. */
+export type LabPanel =
+  | 'CBC'
+  | 'RFT'
+  | 'Electrolytes'
+  | 'Serum Mg'
+  | 'LFT'
+  | 'ABG'
+  | 'VBG'
+  | 'Lactate'
+  | 'PT/INR'
+  | 'aPTT';
+export type LabAnalyte =
+  | 'hb'
+  | 'tlc'
+  | 'plt'
+  | 'hct'
+  | 'urea'
+  | 'cr'
+  | 'na'
+  | 'k'
+  | 'cl'
+  | 'mg'
+  | 'tbil'
+  | 'dbil'
+  | 'ast'
+  | 'alt'
+  | 'alp'
+  | 'alb'
+  | 'ph'
+  | 'pco2'
+  | 'po2'
+  | 'hco3'
+  | 'be'
+  | 'lactate'
+  | 'ica'
+  | 'fio2'
+  | 'vph'
+  | 'vpco2'
+  | 'pt'
+  | 'inr'
+  | 'aptt';
+export interface LabFields {
+  visitId: string;
+  at: Ms;
+  panel: LabPanel;
+  values: Partial<Record<LabAnalyte, number>>;
+  critical?: boolean;
+  note?: string;
+  /** The investigation this entry resulted, and its text (`Hb 12.1, TLC 18,400 ↑, …`). */
+  investigationId: string;
+  resultText: string;
+  /** The investigation's state before this entry resulted it (absent = the entry created it). */
+  prevInvestigation?: Pick<InvestigationFields, 'status' | 'statusAt' | 'result' | 'critical'>;
+}
+export type Lab = BaseRecord & LabFields;
+
 export type NoteKind = 'note' | 'review' | 'event' | 'adverse';
 export interface NoteFields {
   visitId: string;
@@ -321,6 +378,7 @@ export interface RecordTables {
   investigations: Investigation;
   notes: Note;
   quickPicks: QuickPick;
+  labs: Lab;
 }
 export type RecordTableName = keyof RecordTables;
 export const RECORD_TABLES: readonly RecordTableName[] = [
@@ -336,6 +394,7 @@ export const RECORD_TABLES: readonly RecordTableName[] = [
   'investigations',
   'notes',
   'quickPicks',
+  'labs',
 ];
 /** Tables whose rows belong to one visit (cascade with the visit). */
 export const VISIT_CHILD_TABLES = [
@@ -347,4 +406,5 @@ export const VISIT_CHILD_TABLES = [
   'planItems',
   'investigations',
   'notes',
+  'labs',
 ] as const satisfies readonly RecordTableName[];

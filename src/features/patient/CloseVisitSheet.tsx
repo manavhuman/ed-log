@@ -44,14 +44,14 @@ export function CloseVisitSheet({ visit, onClose }: { visit: Visit; onClose: () 
     setTried(true);
     if (!type || timeError || time === null) return;
     try {
-      const v = await closeVisit(
+      const { visit: v, stoppedInfusionIds } = await closeVisit(
         visit.id,
         { type, to: NEEDS_TO.includes(type) ? to : undefined, at: time, note },
         stamp(),
       );
       showToast(`Closed · ${v.disposition ? dispositionLine(v.disposition) : type}`, {
         label: 'Undo',
-        run: () => void reopenVisit(visit.id, Date.now()),
+        run: () => void reopenVisit(visit.id, Date.now(), stoppedInfusionIds),
       });
       onClose();
     } catch (e) {
@@ -104,8 +104,8 @@ export function CloseVisitSheet({ visit, onClose }: { visit: Visit; onClose: () 
         )}
         {running > 0 && (
           <p className="muted" role="note">
-            {running === 1 ? '1 infusion is' : `${running} infusions are`} still running. Volumes
-            are counted up to this time.
+            {running === 1 ? '1 infusion is' : `${running} infusions are`} still running. Closing
+            stops {running === 1 ? 'it' : 'them'} at this time.
           </p>
         )}
         {failure && (

@@ -1,0 +1,92 @@
+.tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.chip {
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: var(--hairline);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.card h2 {
+  margin: 0;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: var(--space-1) var(--space-3);
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: var(--hairline);
+}
+
+.table th[scope='row'] {
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+  text-align: left;
+  font-weight: 600;
+}
+
+.table thead th button {
+  min-height: var(--tap);
+  font-weight: 600;
+}
+
+.unit {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.8125rem;
+}
+
+.high,
+.low {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.derived th,
+.derived td {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.derived .high {
+  color: var(--red);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--space-3);
+}

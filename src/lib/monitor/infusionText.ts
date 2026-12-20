@@ -1,5 +1,5 @@
 import type { Infusion } from '../../db/types';
-import { formatDose, formatDrug, infusionDose } from '../../lib/calc/infusion';
+import { formatDose, formatDrug, infusionDose } from '../calc/infusion';
 
 export const INFUSION_LABELS = [
   'Noradrenaline',

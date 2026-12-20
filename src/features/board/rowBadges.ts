@@ -7,7 +7,7 @@ import { dueLabel, lastObservationAt, vitalsDue } from '../../lib/monitor/due';
 import { news2BadgeLabel } from '../../lib/monitor/format';
 import { pendingCount } from '../../lib/record/record';
 import { news2Context } from '../monitor/news2Context';
-import { shortLabel } from '../monitor/infusionText';
+import { shortLabel } from '../../lib/monitor/infusionText';
 
 export type Tone = 'neutral' | 'amber' | 'red';
 export interface RowBadges {

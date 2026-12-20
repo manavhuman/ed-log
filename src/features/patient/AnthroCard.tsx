@@ -2,9 +2,8 @@ import { useState } from 'react';
 import type { Anthro, Patient, Visit } from '../../db/types';
 import { usePatientAnthro } from '../../db/hooks';
 import { restoreRecord, softDeleteRecord } from '../../db/repo';
-import { bmi, bsa, latestAnthro, pbw, tidalVolumeRange } from '../../lib/calc/anthropometry';
-import { formatFixed, roundToStep } from '../../lib/calc/units';
-import { formatAnthro } from '../../lib/format';
+import { latestAnthro } from '../../lib/calc/anthropometry';
+import { anthroDerived, formatAnthro } from '../../lib/format';
 import { formatDateTime, formatHHMM, isSameLocalDay } from '../../lib/time';
 import { useNow } from '../../app/useNow';
 import { Button } from '../../components/Button';
@@ -14,16 +13,7 @@ import styles from './cards.module.css';
 
 /** BMI, PBW, Vt and BSA — whichever can be computed (SPEC §5.3, §7). */
 export function derivedAnthro(w: Anthro | null, h: Anthro | null, patient: Patient, visit: Visit) {
-  const out: string[] = [];
-  const b = bmi(w?.value, h?.value);
-  if (b !== null) out.push(`BMI ${formatFixed(b, 1)}`);
-  const p = pbw(patient.sex, h?.value, visit.age);
-  if (p !== null) out.push(`PBW ${formatFixed(p, 0)} kg`);
-  const vt = tidalVolumeRange(p);
-  if (vt) out.push(`Vt 6–8 mL/kg = ${roundToStep(vt.low, 10)}–${roundToStep(vt.high, 10)} mL`);
-  const s = bsa(h?.value, w?.value);
-  if (s !== null) out.push(`BSA ${formatFixed(s, 2)} m²`);
-  return out;
+  return anthroDerived(w?.value, h?.value, patient.sex, visit.age, true);
 }
 
 async function removeAnthro(a: Anthro) {

@@ -9,6 +9,7 @@ import {
   sinceArrivalWindow,
   sixHourUrineFlag,
   uoMlKgH,
+  urineFlagText,
   windowHours,
   type IoData,
   type IoTotals,
@@ -96,7 +97,7 @@ export function FluidStrip({
       </p>
       {flag && (
         <p className={styles.flag} role="status">
-          ⚠️ UO &lt; 0.5 mL/kg/h over last 6 h
+          ⚠️ {urineFlagText(flag)}
         </p>
       )}
     </section>

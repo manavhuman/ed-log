@@ -1,5 +1,6 @@
 // Settings and their defaults — SPEC §12. Stored as key/value rows in the `settings` table.
-import type { Setting } from './types';
+import type { LabAnalyte, Setting } from './types';
+import type { LabRange } from '../lib/labs/catalog';
 
 export interface Settings {
   doctorName: string;
@@ -22,6 +23,8 @@ export interface Settings {
   retentionDays: 0 | 30 | 90 | 180;
   theme: 'system' | 'light' | 'dark';
   textScale: number;
+  /** Lab reference range overrides (Settings → Lab ranges); missing = catalogue default. */
+  labRanges: Partial<Record<LabAnalyte, LabRange>>;
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -45,6 +48,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   retentionDays: 0,
   theme: 'system',
   textScale: 1,
+  labRanges: {},
 };
 
 /** Defaults overlaid with stored rows; unknown keys and wrongly typed values are ignored. */
@@ -54,7 +58,9 @@ export function mergeSettings(rows: readonly Setting[]): Settings {
   for (const row of rows) {
     if (!(row.key in DEFAULT_SETTINGS)) continue;
     const def = (DEFAULT_SETTINGS as unknown as Record<string, unknown>)[row.key];
-    if (typeof row.value === typeof def) target[row.key] = row.value;
+    if (typeof row.value !== typeof def) continue;
+    if (typeof def === 'object' && (row.value === null || Array.isArray(row.value))) continue;
+    target[row.key] = row.value;
   }
   return out;
 }

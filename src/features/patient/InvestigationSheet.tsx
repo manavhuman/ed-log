@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import type { Investigation, InvestigationStatus, Visit } from '../../db/types';
 import { restoreRecord, setInvestigationStatus, softDeleteRecord } from '../../db/repo';
 import { checkLogTime } from '../../lib/record/record';
+import { panelForInvestigation } from '../../lib/labs/catalog';
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from '../../lib/time';
 import { BottomSheet } from '../../components/BottomSheet';
 import { Button } from '../../components/Button';
@@ -41,6 +43,7 @@ export function InvestigationSheet({
   const time = fromDateTimeLocalValue(at);
   const timeCheck = checkLogTime(time, visit.arrivalAt, now);
   const timeError = timeCheck.error;
+  const panel = panelForInvestigation(inv.name);
   const resultError = status === 'resulted' && !result.trim() ? 'Enter the result' : undefined;
 
   const save = async () => {
@@ -89,6 +92,15 @@ export function InvestigationSheet({
           error={tried ? timeError : undefined}
           warning={timeCheck.warning}
         />
+        {status === 'resulted' && panel && (
+          <p className="muted">
+            Numbers?{' '}
+            <Link to={`/v/${visit.id}/labs?panel=${encodeURIComponent(panel)}`} onClick={onClose}>
+              Enter {panel} values in Labs
+            </Link>{' '}
+            — trends and ↑/↓ flags.
+          </p>
+        )}
         {status === 'resulted' && (
           <>
             <TextAreaField

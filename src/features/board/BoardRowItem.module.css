@@ -48,12 +48,16 @@
 }
 
 .line2 {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
   font-size: 0.875rem;
   color: var(--muted);
   padding-left: 28px;
 }
 
 .summary {
+  flex: 0 1 auto;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

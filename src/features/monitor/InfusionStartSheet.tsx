@@ -11,7 +11,7 @@ import { showToast } from '../../components/toast';
 import { doseUnitFits } from '../../lib/calc/infusion';
 import { parseDecimal } from '../../lib/validate';
 import { fromDateTimeLocalValue, MINUTE, toDateTimeLocalValue } from '../../lib/time';
-import { doseText, INFUSION_LABELS } from './infusionText';
+import { doseText, INFUSION_LABELS } from '../../lib/monitor/infusionText';
 import styles from './HourlySheet.module.css';
 
 const DRUG_UNITS: readonly DrugUnit[] = ['mg', 'mcg', 'g', 'units', 'mEq'];

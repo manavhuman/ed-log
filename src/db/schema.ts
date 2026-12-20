@@ -6,6 +6,7 @@ import type {
   Fluid,
   Infusion,
   Investigation,
+  Lab,
   Note,
   Patient,
   PlanItem,
@@ -29,12 +30,13 @@ export class EdLogDb extends Dexie {
   investigations!: EntityTable<Investigation, 'id'>;
   notes!: EntityTable<Note, 'id'>;
   quickPicks!: EntityTable<QuickPick, 'id'>;
+  labs!: EntityTable<Lab, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
   audit!: Table<Audit, number>;
 
   constructor(name = 'edlog') {
     super(name);
-    // SPEC §4 — version 1. Any later change needs a version bump, a migration and a test.
+    // SPEC §4. Any change needs a version bump, a migration and a test (schema.test.ts).
     this.version(1).stores({
       patients: 'id, &mrNo, updatedAt',
       visits: 'id, patientId, arrivalAt, status, updatedAt',
@@ -51,6 +53,8 @@ export class EdLogDb extends Dexie {
       settings: 'key',
       audit: '++seq, [table+recordId], at',
     });
+    // Version 2 (Phase 4): numeric lab results. A new table only — existing rows are untouched.
+    this.version(2).stores({ labs: 'id, visitId, at' });
   }
 }
 
